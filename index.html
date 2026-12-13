@@ -1,0 +1,1480 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#dcecff">
+  <title>Windows 11 — Web Simulation</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --accent: #1473e6;
+      --ink: #20232a;
+      --muted: #68717e;
+      --glass: rgba(248, 250, 255, .83);
+      --panel: #f7f8fb;
+      --line: rgba(40, 50, 70, .12);
+      --shadow: 0 18px 55px rgba(13, 30, 60, .25);
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; overflow: hidden; color: var(--ink); background: #c4dcfb; }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    .desktop {
+      position: relative; width: 100%; height: 100%;
+      background:
+        radial-gradient(ellipse at 68% 48%, rgba(255,255,255,.82) 0 7%, transparent 33%),
+        radial-gradient(ellipse at 72% 54%, rgba(70,151,255,.72) 0 11%, transparent 39%),
+        radial-gradient(ellipse at 53% 52%, rgba(0,83,194,.88) 0 12%, transparent 41%),
+        radial-gradient(ellipse at 81% 52%, rgba(180,220,255,.9) 0 9%, transparent 36%),
+        linear-gradient(132deg, #a9d2fa 0%, #d9eaff 42%, #7cb5f2 100%);
+      isolation: isolate;
+    }
+    .desktop:before {
+      content:""; position:absolute; inset:0; z-index:-1;
+      background: radial-gradient(ellipse at 67% 49%, transparent 0 12%, rgba(245,250,255,.56) 13%, transparent 16%, transparent 100%);
+      filter: blur(25px);
+    }
+    .desktop-icons { position:absolute; inset:0 0 48px; display:block; pointer-events:none; }
+    .desktop-icon { position:absolute; width:76px; height:76px; min-height:0; padding:2px; border:1px solid transparent; background:transparent; color:#fff; text-shadow:0 1px 3px #253c62; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; cursor:default; border-radius:5px; font-size:12px; pointer-events:auto; touch-action:none; user-select:none; }
+    .desktop-icon:hover, .desktop-icon.selected { background:rgba(221,238,255,.27); border-color:rgba(255,255,255,.42); }
+    .desktop-icon.dragging, .task-btn.dragging { opacity:.45; }
+    .desktop-icon.drag-target, .task-btn.drag-target { outline:1px dashed rgba(255,255,255,.9); }
+    .desktop-icon .glyph { font-size:31px; line-height:1; filter:drop-shadow(0 1px 2px #52667b); }
+    .taskbar {
+      position:absolute; z-index:1000; bottom:0; left:0; right:0; height:48px;
+      display:flex; align-items:center; justify-content:center; gap:4px;
+      background:rgba(246,248,253,.76); backdrop-filter:blur(24px) saturate(1.35);
+      border-top:1px solid rgba(255,255,255,.72); box-shadow:0 -4px 20px rgba(37,54,80,.08);
+    }
+    body[data-taskbar-align="left"] .taskbar { justify-content:flex-start; padding-left:12px; }
+    .task-center { display:flex; align-items:center; height:100%; max-width:calc(100vw - 210px); gap:4px; overflow-x:auto; scrollbar-width:none; }
+    .task-center::-webkit-scrollbar { display:none; }
+    #pinnedApps { display:flex; align-items:center; height:100%; gap:4px; }
+    .task-btn { width:42px; height:40px; padding:0; border:0; background:transparent; border-radius:5px; cursor:pointer; display:grid; place-items:center; font-size:21px; position:relative; }
+    .task-btn:hover, .task-btn.active { background:rgba(255,255,255,.74); }
+    .task-btn.open:after { content:""; position:absolute; bottom:1px; width:13px; height:3px; border-radius:4px; background:var(--accent); }
+    .start-logo { display:block; width:24px; height:24px; object-fit:contain; }
+    .task-search { width:240px; height:34px; border-radius:18px; border:1px solid rgba(70,86,111,.15); background:rgba(255,255,255,.83); display:flex; align-items:center; padding:0 12px; gap:8px; cursor:text; font-size:13px; color:#57606d; }
+    .task-search .lens { color:#1473e6; font-size:17px; }
+    .system-tray { position:absolute; right:12px; height:100%; display:flex; align-items:center; gap:3px; }
+    .tray-btn { border:0; background:transparent; height:36px; border-radius:5px; padding:0 8px; cursor:pointer; font-size:14px; }
+    .tray-btn:hover { background:rgba(255,255,255,.7); }
+    .clock { min-width:90px; text-align:right; font-size:11px; line-height:16px; }
+    .panel {
+      position:absolute; z-index:900; bottom:58px; left:50%; transform:translateX(-50%);
+      width:min(600px, calc(100vw - 18px)); max-height:calc(100vh - 76px);
+      overflow:auto; background:var(--glass); backdrop-filter:blur(32px) saturate(1.45);
+      border:1px solid rgba(255,255,255,.75); border-radius:9px; box-shadow:var(--shadow);
+      animation:pop .16s ease-out;
+    }
+    @keyframes pop { from { opacity:0; transform:translate(-50%,8px) scale(.98); } to { opacity:1; transform:translate(-50%,0) scale(1); } }
+    .start-panel { padding:24px 28px 20px; }
+    .start-search { width:100%; height:38px; border:1px solid #d5d9e1; border-radius:5px; background:rgba(255,255,255,.82); padding:0 13px; outline:none; }
+    .start-search:focus { border-color:#3688e9; box-shadow:0 0 0 1px #3688e9; }
+    .panel-heading { display:flex; justify-content:space-between; align-items:center; margin:23px 4px 12px; font-size:14px; font-weight:600; }
+    .small-button { border:1px solid #d9dde5; background:rgba(255,255,255,.73); border-radius:4px; padding:5px 11px; font-size:12px; cursor:pointer; }
+    .app-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:5px 2px; }
+    .app-shortcut { min-height:74px; border:0; background:transparent; border-radius:5px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px; cursor:pointer; font-size:11px; }
+    .app-shortcut:hover { background:rgba(255,255,255,.72); }
+    .app-shortcut .glyph { font-size:25px; line-height:1; }
+    .start-footer { margin:24px -28px -20px; padding:13px 31px; background:rgba(223,228,237,.56); display:flex; justify-content:space-between; align-items:center; font-size:13px; }
+    .user-chip { display:flex; align-items:center; gap:9px; }
+    .avatar { width:29px;height:29px;display:grid;place-items:center;border-radius:50%;background:#dfebfb;font-size:17px; }
+    .power-button { border:0; background:transparent; border-radius:5px; padding:7px; cursor:pointer; }
+    .power-button:hover { background:#fff; }
+    .search-panel { padding:25px 28px; }
+    .search-panel .search-intro { color:var(--muted); font-size:13px; margin:13px 2px; }
+    .search-results { display:grid; gap:4px; }
+    .search-result { border:0; padding:10px; text-align:left; border-radius:5px; background:transparent; cursor:pointer; display:flex; gap:12px; align-items:center; }
+    .search-result:hover { background:rgba(255,255,255,.75); }
+    .search-result .glyph { font-size:22px; }
+    .window {
+      position:absolute; z-index:20; width:min(760px, calc(100vw - 22px)); height:min(520px, calc(100vh - 80px));
+      min-width:min(330px, calc(100vw - 22px)); min-height:250px; top:50%; left:50%; transform:translate(-50%,-52%);
+      display:flex; flex-direction:column; overflow:hidden; border-radius:8px; background:#f7f8fb;
+      border:1px solid rgba(255,255,255,.9); box-shadow:0 17px 58px rgba(10,31,66,.32); animation:window-in .17s ease-out;
+    }
+    @keyframes window-in { from {opacity:0;transform:translate(-50%,-48%) scale(.97)} to {opacity:1;transform:translate(-50%,-52%) scale(1)} }
+    .window.maximized { inset:6px 6px 54px!important; width:auto!important; height:auto!important; transform:none!important; border-radius:7px; }
+    .titlebar { height:42px; flex:none; display:flex; align-items:center; justify-content:space-between; background:rgba(250,251,253,.97); user-select:none; }
+    .title-label { display:flex; align-items:center; gap:9px; padding-left:14px; font-size:12px; }
+    .title-label .glyph { font-size:16px; }
+    .window-controls { align-self:stretch; display:flex; }
+    .window-controls button { border:0; width:46px; background:transparent; cursor:pointer; font-size:12px; }
+    .window-controls button:hover { background:#e6e8ed; }
+    .window-controls .close:hover { color:white; background:#c42b1c; }
+    .app-content { flex:1; min-height:0; overflow:auto; }
+    .context-menu { position:absolute; z-index:1200; width:210px; padding:5px; background:rgba(250,251,255,.95); backdrop-filter:blur(20px); border:1px solid #dce0e7; border-radius:7px; box-shadow:var(--shadow); }
+    .context-menu button { width:100%; text-align:left; border:0; background:transparent; border-radius:4px; padding:8px 11px; cursor:pointer; font-size:13px; }
+    .context-menu button:hover { background:#e5effc; }
+    .flyout { position:absolute; z-index:950; right:10px; bottom:56px; width:350px; padding:18px; border-radius:9px; background:var(--glass); border:1px solid white; backdrop-filter:blur(28px); box-shadow:var(--shadow); }
+    .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+    .quick-tile { height:68px; border:1px solid #d8dce4; border-radius:7px; background:rgba(255,255,255,.72); cursor:pointer; font-size:12px; }
+    .quick-tile.on { color:white; background:#126fce; border-color:#126fce; }
+    .quick-tile span { display:block; font-size:20px; margin-bottom:5px; }
+    .brightness { width:100%; margin:19px 0 8px; accent-color:#1176d4; }
+    .notice { position:absolute; z-index:950; right:10px; bottom:56px; width:350px; padding:18px; border-radius:9px; background:var(--glass); border:1px solid white; backdrop-filter:blur(28px); box-shadow:var(--shadow); }
+    .notice-card { padding:15px; background:rgba(255,255,255,.8); border-radius:7px; font-size:13px; line-height:1.55; }
+    .notice-empty { text-align:center; padding:35px 12px; color:var(--muted); font-size:13px; }
+    .browser { height:100%; min-height:0; display:flex; flex-direction:column; background:#fff; }
+    .browser-bar { min-height:48px; flex:none; display:flex; align-items:center; gap:5px; padding:6px 10px; background:#f2f4f8; border-bottom:1px solid #e1e4e9; }
+    .browser-bar button { flex:none; width:32px; height:32px; border:0; background:transparent; cursor:pointer; border-radius:5px; padding:0; }
+    .browser-bar button:hover:not(:disabled) { background:#e4e8ef; }
+    .browser-bar button:disabled { opacity:.4; cursor:default; }
+    .address-form { display:flex; align-items:center; flex:1; min-width:0; }
+    .address { flex:1; width:100%; min-width:0; border:1px solid #e0e3e8; border-radius:17px; background:white; padding:8px 13px; font-size:12px; outline:none; }
+    .address:focus { border-color:#4389dc; box-shadow:0 0 0 1px #4389dc; }
+    .browser-view { position:relative; flex:1; min-height:0; overflow:auto; }
+    .browser-home { min-height:100%; text-align:center; padding:clamp(28px,8vh,70px) 20px 30px; background:radial-gradient(ellipse at 50% 20%, #edf5ff 0, #fff 60%); }
+    .browser-home .web-logo { font-size:56px; margin-bottom:9px; }
+    .browser-home h1 { font-size:clamp(25px,5vw,35px); margin:0 0 11px; font-weight:600; letter-spacing:-1px; }
+    .browser-home p { color:#657083; font-size:14px; }
+    .web-search { display:flex; margin:25px auto 0; max-width:480px; border-radius:24px; box-shadow:0 2px 13px #ccd5e5; border:1px solid #e0e5ed; overflow:hidden; }
+    .web-search input { flex:1; border:0; outline:0; padding:14px 18px; min-width:0; }
+    .web-search button { border:0; color:white; background:#1676da; padding:0 19px; cursor:pointer; }
+    .browser-frame { display:none; width:100%; height:100%; min-height:0; border:0; background:#fff; }
+    .browser-frame.is-active { display:block; }
+    .browser-message { flex:none; min-height:30px; padding:7px 12px; border-top:1px solid #e9ebef; color:#718096; font-size:11px; }
+    .explorer { height:100%; display:flex; flex-direction:column; background:#fff; }
+    .explorer-toolbar { display:flex; gap:7px; align-items:center; padding:9px 16px; border-bottom:1px solid #e6e8ed; }
+    .explorer-toolbar button { background:transparent; border:0; padding:6px 10px; border-radius:4px; cursor:pointer; }
+    .explorer-toolbar button:hover { background:#edf0f5; }
+    .explorer-path { flex:1; margin-left:9px; padding:8px 12px; border:1px solid #e0e3e8; border-radius:4px; font-size:12px; color:#4b5563; }
+    .explorer-body { flex:1; display:flex; min-height:0; }
+    .explorer-nav { width:185px; flex:none; padding:14px 9px; border-right:1px solid #e9ebef; }
+    .nav-item { width:100%; display:flex; align-items:center; gap:11px; border:0; background:transparent; padding:9px; border-radius:4px; text-align:left; cursor:pointer; font-size:12px; }
+    .nav-item:hover,.nav-item.chosen { background:#e9f2fd; }
+    .files-area { flex:1; padding:18px; }
+    .files-title { font-size:17px; margin:0 0 14px; font-weight:500; }
+    .files-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; }
+    .file-tile { border:1px solid transparent; background:transparent; border-radius:5px; min-height:88px; padding:9px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:8px; font-size:12px; }
+    .file-tile:hover { background:#edf5ff; border-color:#d6e8fb; }
+    .file-tile span:first-child { font-size:29px; }
+    .settings { height:100%; display:flex; background:#f6f7fa; }
+    .settings-nav { width:190px; flex:none; padding:18px 11px; background:#f0f2f6; }
+    .settings-profile { display:flex; align-items:center; gap:9px; margin:5px 6px 18px; font-size:12px; font-weight:600; }
+    .settings-nav .nav-item { font-size:11px; }
+    .settings-main { flex:1; min-width:0; padding:25px; overflow:auto; }
+    .settings-main h2 { font-size:25px; font-weight:500; margin:0 0 16px; }
+    .settings-card { padding:17px; border-radius:8px; background:#fff; margin-bottom:12px; border:1px solid #eceef2; font-size:13px; }
+    .setting-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #eee; }
+    .setting-row:last-child { border-bottom:0; }
+    .setting-row small { display:block; color:var(--muted); margin-top:4px; }
+    .toggle { accent-color:#1675d1; width:17px; height:17px; }
+    .settings-page p { color:#68717e; line-height:1.55; }
+    .settings-page button, .settings-page select { border:1px solid #d9dde5; border-radius:5px; padding:7px 10px; background:#fff; cursor:pointer; }
+    .settings-page button:hover { background:#edf5ff; }
+    .settings-page button[aria-pressed="true"] { background:#e5f1ff; border-color:#a5c8ec; }
+    .setting-options { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+    .setting-row > .setting-options { margin-top:0; }
+    .setting-feedback { min-height:18px; margin:3px 0 0; font-size:12px; color:#167044; }
+    .notepad { height:100%; display:flex; flex-direction:column; background:#fff; }
+    .note-toolbar { padding:7px 12px; border-bottom:1px solid #eee; font-size:12px; color:#454b55; }
+    .note-toolbar button { border:0; background:transparent; padding:5px 9px; cursor:pointer; border-radius:4px; }
+    .note-toolbar button:hover { background:#f0f2f5; }
+    .note-area { flex:1; padding:20px; border:0; resize:none; outline:none; line-height:1.7; font:14px/1.7 "Segoe UI",sans-serif; }
+    .calculator { width:100%; min-height:100%; padding:16px; background:#f4f5f8; }
+    .calc-screen { height:100px; display:flex; flex-direction:column; align-items:flex-end; justify-content:flex-end; padding:10px; overflow:hidden; }
+    .calc-history { color:#7b8290; font-size:13px; min-height:20px; }
+    .calc-display { font-size:38px; font-weight:500; }
+    .calc-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:14px; }
+    .calc-key { height:54px; border:1px solid #e4e6eb; border-radius:5px; background:#fff; cursor:pointer; font-size:17px; }
+    .calc-key:hover { background:#e9edf4; }
+    .calc-key.operator { background:#eef0f4; }
+    .calc-key.equals { background:#1976d2; color:white; border-color:#1976d2; }
+    .weather-app { min-height:100%; padding:36px; text-align:center; background:linear-gradient(160deg,#d9efff,#fff 75%); }
+    .weather-app .sun { font-size:68px; }
+    .weather-app h2 { margin:4px 0; font-size:44px; font-weight:400; }
+    .weather-app p { color:#68788a; }
+    .weather-forecast { display:flex; justify-content:center; gap:10px; margin-top:28px; flex-wrap:wrap; }
+    .forecast-day { width:92px; padding:14px 8px; background:rgba(255,255,255,.72); border-radius:8px; font-size:12px; }
+    .forecast-day b { display:block; font-size:24px; margin:10px; }
+    .photos { padding:24px; background:#f6f6f8; min-height:100%; }
+    .photo-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+    .photo { aspect-ratio:1.25; border-radius:7px; background:linear-gradient(135deg,#82c5fc,#eee 54%,#527bb7); display:grid; place-items:center; font-size:42px; cursor:pointer; }
+    .photo:nth-child(2n) { background:linear-gradient(145deg,#c4d2ec,#7497bf 60%,#294e79); }
+    .photo:nth-child(3n) { background:linear-gradient(145deg,#efd7a7,#77b7bf 50%,#436f8a); }
+    .about { padding:30px; text-align:center; background:linear-gradient(160deg,#eef6ff,#fff); min-height:100%; }
+    .about h2 { font-size:28px; font-weight:500; }
+    .about p { color:#68717e; font-size:14px; line-height:1.7; }
+    .roblox-arcade { position:relative; min-height:100%; display:flex; flex-direction:column; background:#edf3fb; color:#202632; }
+    .arcade-top { min-height:46px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding:6px 12px; background:#fff; border-bottom:1px solid #dfe5ee; font-weight:650; }
+    .arcade-top-left, .arcade-top-right { display:flex; align-items:center; gap:8px; }
+    .arcade-account-link { display:inline-flex; align-items:center; justify-content:center; min-height:30px; padding:0 12px; border:1px solid #d5deeb; border-radius:6px; background:#fff; color:#202632; text-decoration:none; font-size:12px; font-weight:650; cursor:pointer; }
+    .arcade-account-link[hidden] { display:none; }
+    .arcade-account-link:hover { background:#e8f2ff; }
+    .arcade-account-link.signup { border-color:#176fe0; background:#176fe0; color:#fff; }
+    .arcade-account-link.signup:hover { background:#0f5fca; }
+    .guest-chip { border-radius:20px; padding:6px 11px; background:#e9f1fb; font-size:12px; font-weight:500; }
+    .arcade-account-overlay { position:absolute; z-index:20; inset:0; display:grid; place-items:center; padding:16px; background:rgba(17,27,42,.58); }
+    .arcade-account-overlay[hidden] { display:none; }
+    .arcade-account-card { position:relative; width:min(360px,100%); padding:24px; border:1px solid #dfe5ee; border-radius:12px; background:#fff; color:#202632; box-shadow:0 18px 48px rgba(13,30,60,.28); }
+    .arcade-account-card h2 { margin:0 32px 8px 0; font-size:21px; }
+    .arcade-account-card p { margin:0 0 16px; color:#687487; font-size:12px; line-height:1.55; }
+    .arcade-account-card label { display:grid; gap:6px; font-size:12px; font-weight:650; }
+    .arcade-account-card input { width:100%; height:38px; padding:0 10px; border:1px solid #cbd5e2; border-radius:6px; color:#202632; background:#fff; }
+    .arcade-account-card input:focus { outline:2px solid #176fe0; outline-offset:1px; }
+    .arcade-account-submit, .arcade-account-switch { width:100%; min-height:36px; margin-top:12px; border:0; border-radius:6px; cursor:pointer; font-weight:650; }
+    .arcade-account-submit { color:#fff; background:#176fe0; }
+    .arcade-account-switch { color:#176fe0; background:#edf3fb; }
+    .arcade-account-close { position:absolute; top:12px; right:12px; width:30px; height:30px; border:0; border-radius:5px; background:transparent; cursor:pointer; font-size:20px; }
+    .arcade-account-close:hover { background:#edf3fb; }
+    .arcade-account-message { min-height:18px; margin-top:10px!important; margin-bottom:0!important; color:#a12626!important; }
+    .arcade-home { width:min(100%,1000px); margin:0 auto; padding:20px; }
+    .arcade-home[hidden], .arcade-play[hidden] { display:none; }
+    .arcade-hero { min-height:145px; padding:22px 26px; border-radius:13px; color:#fff; background:linear-gradient(115deg,#273e82,#6856c8 58%,#ad5cc4); display:flex; flex-direction:column; justify-content:center; }
+    .arcade-hero small { text-transform:uppercase; letter-spacing:1.5px; font-weight:700; opacity:.83; }
+    .arcade-hero h2 { margin:8px 0 5px; font-size:clamp(22px,4vw,32px); }
+    .arcade-hero p { margin:0; color:rgba(255,255,255,.86); font-size:13px; }
+    .arcade-home-heading { margin:20px 2px 10px; font-size:17px; }
+    .arcade-card-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .arcade-game-card { min-width:0; overflow:hidden; border:1px solid #dfe5ee; border-radius:10px; background:#fff; box-shadow:0 4px 12px rgba(32,50,78,.07); }
+    .arcade-game-art { height:105px; display:grid; place-items:center; font-size:44px; }
+    .arcade-game-art.obby-art { background:linear-gradient(145deg,#8ad6ff,#e9eaff 55%,#c995f4); }
+    .arcade-game-art.blaster-art { background:linear-gradient(145deg,#ffe38c,#ffd3aa 55%,#ffb8ce); }
+    .arcade-game-art.hangout-art { background:linear-gradient(145deg,#90e4c1,#b7ecff 55%,#bca9f7); }
+    .arcade-card-copy { padding:12px; }
+    .arcade-card-copy h3 { margin:0 0 5px; font-size:14px; }
+    .arcade-card-copy p { min-height:34px; margin:0 0 11px; color:#6b7482; font-size:11px; line-height:1.5; }
+    .arcade-card-copy button { width:100%; border:0; border-radius:6px; padding:8px; color:white; background:#176fe0; cursor:pointer; font-weight:650; }
+    .arcade-card-copy button:hover { background:#0f5fca; }
+    .arcade-guest-note { margin:14px 2px 0; color:#687487; font-size:11px; }
+    .arcade-home-button { border:0; border-radius:6px; padding:6px 10px; background:transparent; cursor:pointer; font-size:12px; }
+    .arcade-home-button:hover { background:#edf3fb; }
+    .arcade-tabs { display:flex; gap:7px; padding:10px 14px; overflow-x:auto; background:#fff; border-bottom:1px solid #dfe5ee; }
+    .arcade-tabs button, .arcade-controls button, .hangout-actions button { flex:none; border:1px solid #d5deeb; border-radius:7px; padding:8px 12px; background:#fff; cursor:pointer; font-size:12px; font-weight:600; }
+    .arcade-tabs button:hover, .arcade-controls button:hover, .hangout-actions button:hover { background:#e8f2ff; }
+    .arcade-tabs button.selected { color:#fff; background:#176fe0; border-color:#176fe0; }
+    .arcade-stage { padding:12px 16px 14px; }
+    .arcade-caption { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:0 0 9px; }
+    .arcade-caption h2 { margin:0; font-size:16px; }
+    .arcade-status { color:#576478; font-size:12px; text-align:right; }
+    .game-canvas { display:block; width:100%; aspect-ratio:800/360; max-height:310px; border:1px solid rgba(37,54,80,.12); border-radius:9px; background:#b9e5ff; touch-action:none; }
+    .game-canvas[data-mode="blaster"] { cursor:crosshair; }
+    .arcade-controls { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin-top:10px; }
+    .arcade-movement { display:flex; gap:7px; }
+    .arcade-movement[hidden] { display:none; }
+    .arcade-controls .spacer { flex:1; }
+    .arcade-controls [data-game-input="action"] { color:#fff; background:#176fe0; border-color:#176fe0; }
+    .arcade-help { margin:8px 0 0; color:#687487; font-size:11px; }
+    .hangout-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:9px; }
+    .hangout-actions[hidden] { display:none; }
+    body[data-theme="dark"] {
+      color-scheme:dark; --ink:#f1f3f6; --muted:#a5adba; --glass:rgba(38,40,46,.94);
+      --panel:#24272d; --line:rgba(225,232,242,.14); --shadow:0 18px 55px rgba(0,0,0,.5);
+      color:var(--ink); background:#17191d;
+    }
+    body[data-theme="dark"] .taskbar { background:rgba(30,32,37,.86); border-color:rgba(255,255,255,.12); }
+    body[data-theme="dark"] .task-btn:hover, body[data-theme="dark"] .task-btn.active,
+    body[data-theme="dark"] .tray-btn:hover { background:rgba(255,255,255,.12); }
+    body[data-theme="dark"] .task-search { color:#e4e8ef; background:rgba(50,53,60,.9); border-color:#4b505b; }
+    body[data-theme="dark"] .panel, body[data-theme="dark"] .flyout, body[data-theme="dark"] .notice { border-color:#4a4e57; }
+    body[data-theme="dark"] .start-search, body[data-theme="dark"] .small-button,
+    body[data-theme="dark"] .context-menu, body[data-theme="dark"] .notice-card,
+    body[data-theme="dark"] .quick-tile { color:var(--ink); background:#30333a; border-color:#4a4e57; }
+    body[data-theme="dark"] .quick-tile.on { color:#fff; background:#126fce; border-color:#126fce; }
+    body[data-theme="dark"] .start-search { background:#25282e; }
+    body[data-theme="dark"] .start-search::placeholder,
+    body[data-theme="dark"] .address::placeholder { color:#a5adba; }
+    body[data-theme="dark"] .app-shortcut:hover, body[data-theme="dark"] .search-result:hover,
+    body[data-theme="dark"] .context-menu button:hover { background:#414650; }
+    body[data-theme="dark"] .start-footer { background:rgba(20,22,26,.55); }
+    body[data-theme="dark"] .window { color:var(--ink); background:#25282e; border-color:#484c55; }
+    body[data-theme="dark"] .titlebar { background:#25282e; }
+    body[data-theme="dark"] .window-controls button:hover { background:#41454d; }
+    body[data-theme="dark"] .browser, body[data-theme="dark"] .explorer, body[data-theme="dark"] .notepad,
+    body[data-theme="dark"] .calculator { color:var(--ink); background:#25282e; }
+    body[data-theme="dark"] .browser-bar, body[data-theme="dark"] .explorer-toolbar,
+    body[data-theme="dark"] .note-toolbar { color:var(--ink); background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .browser-bar button:hover:not(:disabled),
+    body[data-theme="dark"] .explorer-toolbar button:hover,
+    body[data-theme="dark"] .note-toolbar button:hover { background:#454a54; }
+    body[data-theme="dark"] .address, body[data-theme="dark"] .explorer-path,
+    body[data-theme="dark"] .web-search input { color:var(--ink); background:#202329; border-color:#4a4e57; }
+    body[data-theme="dark"] .browser-home { color:var(--ink); background:radial-gradient(ellipse at 50% 20%,#303b4b 0,#202329 65%); }
+    body[data-theme="dark"] .browser-home p, body[data-theme="dark"] .browser-message,
+    body[data-theme="dark"] .settings-page p { color:#a5adba; }
+    body[data-theme="dark"] .browser-message { background:#25282e; border-color:#484c55; }
+    body[data-theme="dark"] .explorer-nav { background:#25282e; border-color:#484c55; }
+    body[data-theme="dark"] .nav-item:hover, body[data-theme="dark"] .nav-item.chosen,
+    body[data-theme="dark"] .file-tile:hover { color:var(--ink); background:#394452; }
+    body[data-theme="dark"] .files-area, body[data-theme="dark"] .settings-main { background:#25282e; }
+    body[data-theme="dark"] .settings { background:#25282e; }
+    body[data-theme="dark"] .settings-nav { background:#202329; }
+    body[data-theme="dark"] .settings-card,
+    body[data-theme="dark"] .settings-page button,
+    body[data-theme="dark"] .settings-page select { color:var(--ink); background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .settings-page button:hover,
+    body[data-theme="dark"] .settings-page button[aria-pressed="true"] { background:#3c526b; }
+    body[data-theme="dark"] .setting-row { border-color:#484c55; }
+    body[data-theme="dark"] .note-area { color:var(--ink); background:#25282e; }
+    body[data-theme="dark"] .calc-key { color:var(--ink); background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .calc-key.operator { background:#3a3e46; }
+    body[data-theme="dark"] .calc-key.equals { background:#1976d2; }
+    body[data-theme="dark"] .weather-app { color:var(--ink); background:linear-gradient(160deg,#26394b,#25282e 75%); }
+    body[data-theme="dark"] .weather-app p { color:#b0bac8; }
+    body[data-theme="dark"] .forecast-day { background:rgba(45,50,59,.85); }
+    body[data-theme="dark"] .photos { background:#25282e; }
+    body[data-theme="dark"] .about { color:var(--ink); background:linear-gradient(160deg,#293443,#25282e); }
+    body[data-theme="dark"] .about p { color:#b0bac8; }
+    body[data-theme="dark"] .roblox-arcade { color:var(--ink); background:#202329; }
+    body[data-theme="dark"] .arcade-top, body[data-theme="dark"] .arcade-tabs { background:#25282e; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-account-link { color:#f1f3f6; background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-account-link.signup { color:#fff; background:#176fe0; border-color:#176fe0; }
+    body[data-theme="dark"] .arcade-account-card { color:#f1f3f6; background:#25282e; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-account-card p { color:#a5adba; }
+    body[data-theme="dark"] .arcade-account-card input { color:#f1f3f6; background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-account-switch, body[data-theme="dark"] .arcade-account-close:hover { color:#c9dcf5; background:#394452; }
+    body[data-theme="dark"] .guest-chip { background:#394452; }
+    body[data-theme="dark"] .arcade-game-card { background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-card-copy p, body[data-theme="dark"] .arcade-guest-note { color:#a5adba; }
+    body[data-theme="dark"] .arcade-home-button:hover { background:#414650; }
+    body[data-theme="dark"] .arcade-tabs button, body[data-theme="dark"] .arcade-controls button,
+    body[data-theme="dark"] .hangout-actions button { color:var(--ink); background:#30333a; border-color:#484c55; }
+    body[data-theme="dark"] .arcade-tabs button.selected,
+    body[data-theme="dark"] .arcade-controls [data-game-input="action"] { color:#fff; background:#176fe0; border-color:#176fe0; }
+    body[data-theme="dark"] .arcade-status, body[data-theme="dark"] .arcade-help { color:#a5adba; }
+    @media(max-width:620px) {
+      .desktop-icon { width:65px; height:68px; }
+      .task-search { width:38px; padding:0; justify-content:center; border:0; background:transparent; font-size:0; }
+      .task-search .lens { font-size:20px; }
+      .task-center { gap:1px; }
+      .task-btn { width:36px; }
+      .system-tray { right:3px; }
+      .tray-btn { padding:0 5px; }
+      .tray-extra { display:none; }
+      .clock { min-width:73px; font-size:10px; }
+      .app-grid { grid-template-columns:repeat(4,1fr); }
+      .start-panel { padding:18px; }
+      .start-footer { margin:20px -18px -18px; padding:12px 20px; }
+      .settings-nav { width:57px; padding:14px 5px; overflow:hidden; }
+      .settings-nav .nav-item { font-size:0; justify-content:center; }
+      .settings-nav .nav-item:first-letter { font-size:15px; }
+      .settings-profile { justify-content:center; margin:5px 0 17px; }
+      .settings-profile > span:last-child { display:none; }
+      .settings-main { padding:17px 12px; }
+      .explorer-nav { width:120px; }
+      .browser-bar { gap:2px; padding:5px; }
+      .browser-bar button { width:29px; }
+      .browser-message { font-size:10px; }
+      .arcade-home { padding:12px; }
+      .arcade-card-grid { grid-template-columns:1fr; }
+      .arcade-game-art { height:75px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="desktop" id="desktop" aria-label="Windows 11 web simulation desktop">
+    <div class="desktop-icons" id="desktopIcons"></div>
+    <section id="windows"></section>
+    <div id="overlay"></div>
+    <footer class="taskbar">
+      <div class="task-center" id="taskCenter">
+        <button class="task-btn" id="startButton" title="Start" aria-label="Start menu"><img class="start-logo" src="https://www.icosix.com/uploads/icons/2025/12/windows-11.png" alt=""></button>
+        <button class="task-search" id="searchButton" aria-label="Search"><span class="lens">⌕</span><span>Type here to search</span></button>
+        <div id="pinnedApps"></div>
+      </div>
+      <div class="system-tray">
+        <button class="tray-btn tray-extra" id="trayMenu" title="Show hidden icons">⌃</button>
+        <button class="tray-btn" id="quickButton" title="Quick settings">◉⌁</button>
+        <button class="tray-btn tray-extra" id="bellButton" title="Notifications">◔</button>
+        <button class="tray-btn clock" id="clockButton" title="Date and time"><span id="time"></span><br><span id="date"></span></button>
+      </div>
+    </footer>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      const apps = [
+        { id:"browser", name:"Edge", icon:"🌐", title:"Microsoft Edge" },
+        { id:"explorer", name:"File Explorer", icon:"📁", title:"File Explorer" },
+        { id:"settings", name:"Settings", icon:"⚙️", title:"Settings" },
+        { id:"notepad", name:"Notepad", icon:"📝", title:"Notepad" },
+        { id:"calculator", name:"Calculator", icon:"🧮", title:"Calculator" },
+        { id:"weather", name:"Weather", icon:"🌤️", title:"Weather" },
+        { id:"photos", name:"Photos", icon:"🖼️", title:"Photos" },
+        { id:"roblox", name:"Roblox", icon:"⟐", title:"Roblox Guest Arcade" },
+        { id:"recycle", name:"Recycle Bin", icon:"🗑️", title:"Recycle Bin" },
+        { id:"about", name:"About", icon:"🪟", title:"About this simulation" }
+      ];
+      const desktopApps = [
+        {id:"explorer",name:"This PC",icon:"🖥️"},{id:"browser",name:"Microsoft Edge",icon:"🌐"},
+        {id:"notepad",name:"Notepad",icon:"📝"},{id:"recycle",name:"Recycle Bin",icon:"🗑️"},
+        {id:"settings",name:"Settings",icon:"⚙️"},{id:"roblox",name:"Roblox",icon:"⟐"}
+      ];
+      const desktopIconPositions = {
+        explorer:{x:14,y:14},browser:{x:14,y:96},notepad:{x:14,y:178},
+        recycle:{x:14,y:260},settings:{x:14,y:342},roblox:{x:14,y:424}
+      };
+      let pinnedAppIds = apps.slice(0,5).map(app => app.id);
+      const arcadeProfiles = new Map([["oxpr","Oxpr"]]);
+      let activeArcadeProfile = null;
+      const $ = (selector, root=document) => root.querySelector(selector);
+      const desktop = $("#desktop"), windowsEl = $("#windows"), overlay = $("#overlay");
+      let topZ = 30, activeWindow = null, windowCount = 0, calcValue = "0", calcStored = null, calcOperator = null, calcFresh = false, appearanceMode = "light", taskbarAlignment = "center";
+      let draggedIcon = null, draggingDesktopIcon = null, suppressDesktopOpenUntil = 0;
+      const systemThemeQuery = window.matchMedia?.("(prefers-color-scheme: dark)");
+      const openWindows = new Map();
+      const esc = value => String(value).replace(/[&<>"']/g, ch => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':'&quot;',"'":"&#39;" }[ch]));
+      const appById = id => apps.find(app => app.id === id);
+
+      function populateDesktop() {
+        renderDesktopIcons();
+        renderPinnedApps();
+      }
+
+      function renderDesktopIcons() {
+        $("#desktopIcons").innerHTML = desktopApps.map((app,index) => {
+          const position=desktopIconPositions[app.id]||{x:14,y:14+index*82};
+          const left=Math.min(position.x,Math.max(0,desktop.clientWidth-76));
+          const top=Math.min(position.y,Math.max(0,desktop.clientHeight-48-76));
+          return `<button class="desktop-icon" data-app="${app.id}" style="left:${left}px;top:${top}px" aria-label="${app.name}" title="Drag anywhere · Right-click to pin"><span class="glyph">${app.icon}</span><span>${app.name}</span></button>`;
+        }).join("");
+      }
+
+      function renderPinnedApps() {
+        $("#pinnedApps").innerHTML = pinnedAppIds.map(id => appById(id)).filter(Boolean).map(app =>
+          `<button class="task-btn" draggable="true" data-launch="${app.id}" title="${app.name} · Drag to reorder · Right-click to unpin" aria-label="${app.name}"><span>${app.icon}</span></button>`
+        ).join("");
+        refreshTaskbar();
+      }
+
+      function pinAppToTaskbar(id) {
+        if(!appById(id)||pinnedAppIds.includes(id))return false;
+        pinnedAppIds.push(id);
+        renderPinnedApps();
+        return true;
+      }
+
+      function reorderPinnedApps(draggedId,targetId) {
+        const from = pinnedAppIds.indexOf(draggedId);
+        const to = targetId ? pinnedAppIds.indexOf(targetId) : pinnedAppIds.length - 1;
+        if (from < 0 || to < 0 || from === to) return;
+        pinnedAppIds.splice(from,1);
+        pinnedAppIds.splice(to,0,draggedId);
+        renderPinnedApps();
+      }
+
+      function appBody(id) {
+        if (id === "browser") return `<div class="browser">
+          <div class="browser-bar"><button data-browser="back" title="Back" aria-label="Back" disabled>←</button><button data-browser="forward" title="Forward" aria-label="Forward" disabled>→</button><button data-browser="reload" title="Reload" aria-label="Reload">↻</button>
+            <form class="address-form"><input class="address" aria-label="Address bar" placeholder="Search or enter web address" spellcheck="false"><button data-browser="go" title="Go" aria-label="Go">↵</button></form>
+            <button data-browser="external" title="Open in new tab" aria-label="Open in new tab">↗</button></div>
+          <div class="browser-view"><div class="browser-home"><div class="web-logo">🌐</div><h1>Welcome to the web</h1><p>Search the web or enter an address. Websites open in a real browser tab.</p>
+            <form class="web-search"><input placeholder="Search the web" aria-label="Search the web"><button>Search</button></form>
+          </div><iframe class="browser-frame" title="Web page" sandbox="allow-forms allow-scripts allow-popups" referrerpolicy="no-referrer"></iframe></div>
+          <div class="browser-message" aria-live="polite">Enter a website or search term to open it in a real browser tab. Use ↗ to open the current page again.</div></div>`;
+        if (id === "explorer") return `<div class="explorer">
+          <div class="explorer-toolbar"><button>←</button><button>→</button><button>↑</button><div class="explorer-path">🖥️ &nbsp; This PC</div><button title="Search">⌕</button></div>
+          <div class="explorer-body"><nav class="explorer-nav">
+            <button class="nav-item chosen" data-folder="Quick access">🏠 &nbsp; Quick access</button>
+            <button class="nav-item" data-folder="Desktop">🖥️ &nbsp; Desktop</button>
+            <button class="nav-item" data-folder="Documents">📄 &nbsp; Documents</button>
+            <button class="nav-item" data-folder="Downloads">⬇️ &nbsp; Downloads</button>
+            <button class="nav-item" data-folder="Pictures">🖼️ &nbsp; Pictures</button>
+            <button class="nav-item" data-folder="This PC">💻 &nbsp; This PC</button></nav>
+          <div class="files-area"><h3 class="files-title">Quick access</h3><div class="files-grid">
+            <button class="file-tile"><span>🖥️</span><span>Desktop</span></button><button class="file-tile"><span>📄</span><span>Documents</span></button>
+            <button class="file-tile"><span>⬇️</span><span>Downloads</span></button><button class="file-tile"><span>🖼️</span><span>Pictures</span></button>
+            <button class="file-tile"><span>🎵</span><span>Music</span></button><button class="file-tile"><span>🎬</span><span>Videos</span></button>
+            <button class="file-tile"><span>💾</span><span>Local Disk (C:)</span></button></div></div></div></div>`;
+        if (id === "recycle") return `<div class="about"><div style="font-size:58px">🗑️</div><h2>Recycle Bin</h2><p>The bin is empty in this simulation.</p></div>`;
+        if (id === "settings") return `<div class="settings"><nav class="settings-nav"><div class="settings-profile"><span class="avatar">👤</span><span>Local User<br><small>Local account</small></span></div>
+          <button class="nav-item chosen" data-setting="System">🖥️ &nbsp; System</button><button class="nav-item" data-setting="Bluetooth & devices">ᛒ &nbsp; Bluetooth & devices</button>
+          <button class="nav-item" data-setting="Network & internet">🌐 &nbsp; Network & internet</button><button class="nav-item" data-setting="Personalization">🎨 &nbsp; Personalization</button>
+          <button class="nav-item" data-setting="Apps">▦ &nbsp; Apps</button><button class="nav-item" data-setting="Accounts">👤 &nbsp; Accounts</button>
+          <button class="nav-item" data-setting="Windows Update">⟳ &nbsp; Windows Update</button></nav>
+          <div class="settings-main"><h2>System</h2><div class="settings-page"></div><p class="setting-feedback" aria-live="polite"></p></div></div>`;
+        if (id === "notepad") return `<div class="notepad"><div class="note-toolbar"><button>File</button><button>Edit</button><button>View</button></div><textarea class="note-area" placeholder="Start typing...">Welcome to Notepad&#10;&#10;This is your own local note in this browser tab. Nothing is uploaded.</textarea></div>`;
+        if (id === "calculator") return `<div class="calculator"><div class="calc-screen"><div class="calc-history"></div><div class="calc-display">0</div></div>
+          <div class="calc-grid">${["%","CE","C","⌫","1/x","x²","√x","÷","7","8","9","×","4","5","6","−","1","2","3","+","+/-","0",".","="].map((key,i)=>`<button class="calc-key ${[3,7,11,15,19].includes(i)?"operator":""} ${key==="="?"equals":""}" data-key="${key}">${key}</button>`).join("")}</div></div>`;
+        if (id === "weather") return `<div class="weather-app"><p>Your local forecast · Simulation</p><div class="sun">☀️</div><h2>72°</h2><p>Sunny · Feels like 72°</p><p>Set your location in a real weather app.</p><div class="weather-forecast">${["Today","Tue","Wed","Thu","Fri"].map((day,i)=>`<div class="forecast-day">${day}<b>${["☀️","🌤️","⛅","🌦️","☀️"][i]}</b>${[72,69,67,65,73][i]}°</div>`).join("")}</div></div>`;
+        if (id === "photos") return `<div class="photos"><h2 style="font-weight:500">Photos</h2><p style="color:#68717e;font-size:13px">Sample memories, just for this simulation</p><div class="photo-grid">${["🏞️","🌊","🏔️","🌅","🌿","🌌"].map(x=>`<div class="photo">${x}</div>`).join("")}</div></div>`;
+        if (id === "roblox") return `<div class="roblox-arcade">
+          <div class="arcade-top">
+            <div class="arcade-top-left"><span>⟐ Roblox Guest Arcade</span><button class="arcade-account-link" data-account-open="login">Log In</button></div>
+            <div class="arcade-top-right"><span class="guest-chip" data-account-status aria-live="polite">👤 Playing as Guest</span><button class="arcade-account-link" data-account-logout hidden>Log Out</button><button class="arcade-account-link signup" data-account-open="signup">Sign Up</button></div>
+          </div>
+          <div class="arcade-account-overlay" data-account-dialog hidden>
+            <form class="arcade-account-card" data-account-form data-mode="login" role="dialog" aria-modal="true" aria-labelledby="arcadeAccountTitle">
+              <button class="arcade-account-close" type="button" data-account-close aria-label="Close">×</button>
+              <h2 data-account-title id="arcadeAccountTitle">Log in to the demo</h2>
+              <p>This is a local simulation, not a Roblox account sign-in. It uses demo names only; never enter a real Roblox password here.</p>
+              <label>Demo username<input data-account-name name="demoName" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]{3,20}" autocomplete="off" required></label>
+              <button class="arcade-account-submit" type="submit" data-account-submit>Log In</button>
+              <button class="arcade-account-switch" type="button" data-account-switch>Create a demo profile</button>
+              <p class="arcade-account-message" data-account-message role="status" aria-live="polite"></p>
+            </form>
+          </div>
+          <main class="arcade-home" data-arcade-home>
+            <section class="arcade-hero"><small>Guest Home</small><h2>What will you play today?</h2><p>Pick an experience and jump right in—no account needed.</p></section>
+            <h2 class="arcade-home-heading">Experiences for you</h2>
+            <div class="arcade-card-grid">
+              <article class="arcade-game-card"><div class="arcade-game-art obby-art">☁️ 🧗</div><div class="arcade-card-copy"><h3>20-Stage Cloud Jump Obby</h3><p>Hop across floating platforms as each stage gets trickier.</p><button data-arcade-launch="obby">Play obby</button></div></article>
+              <article class="arcade-game-card"><div class="arcade-game-art blaster-art">🎯 ✨</div><div class="arcade-card-copy"><h3>Friendly NPC Blaster</h3><p>Tag friendly NPCs, watch your HP, and dodge their return shots.</p><button data-arcade-launch="blaster">Play blaster</button></div></article>
+              <article class="arcade-game-card"><div class="arcade-game-art hangout-art">🌳 💬</div><div class="arcade-card-copy"><h3>Plaza Hangout</h3><p>Explore a sunny plaza and chat with Mia, Leo, and Zoe.</p><button data-arcade-launch="hangout">Visit plaza</button></div></article>
+            </div>
+            <p class="arcade-guest-note">Demo profiles only work in this local arcade. The sample profile is ready to sign in as Oxpr. No password is used, stored, or sent.</p>
+          </main>
+          <section class="arcade-play" data-arcade-play hidden>
+            <nav class="arcade-tabs" aria-label="Choose a game">
+              <button class="selected" data-game-mode="obby">🧗 Cloud Jump Obby</button>
+              <button data-game-mode="blaster">🎯 NPC Blaster</button>
+              <button data-game-mode="hangout">💬 Plaza Hangout</button>
+              <span class="spacer"></span><button class="arcade-home-button" data-arcade-home-button>⌂ Home</button>
+            </nav>
+            <section class="arcade-stage">
+              <div class="arcade-caption"><h2 data-game-title>Cloud Jump Obby</h2><span class="arcade-status" data-game-status>Jump across the platforms and reach the portal!</span></div>
+              <canvas class="game-canvas" width="800" height="360" tabindex="0" aria-label="Playable mini-game"></canvas>
+              <div class="arcade-controls">
+                <span class="arcade-movement"><button data-game-input="left" aria-label="Move left">◀</button><button data-game-input="jump">Jump</button><button data-game-input="right" aria-label="Move right">▶</button></span>
+                <span class="spacer"></span><button data-game-next hidden>Next stage</button><button data-game-input="action">Jump</button><button data-game-reset>Restart</button>
+              </div>
+              <div class="hangout-actions" hidden>
+                <button data-hangout-npc="0" data-hangout-say="Hi! Want to explore the plaza with me?">Chat with Mia</button>
+                <button data-hangout-npc="1" data-hangout-say="The clouds look amazing from here!">Talk to Leo</button>
+                <button data-hangout-npc="2" data-hangout-say="Welcome to the hangout!">Wave to Zoe</button>
+              </div>
+              <p class="arcade-help" data-game-help>Move with A/D or ←/→. Jump with Space, W, ↑, or the buttons. Reach the glowing portal.</p>
+            </section>
+          </section></div>`;
+        if (id === "about") return `<div class="about"><img class="start-logo" src="https://www.icosix.com/uploads/icons/2025/12/windows-11.png" alt="Windows 11 icon" style="width:56px;height:56px;margin:15px auto 25px"><h2>Windows 11 Web Simulation</h2><p>A playful desktop-inspired experience running in your browser.<br>No downloads, installs, or accounts required.</p><div class="settings-card" style="max-width:420px;margin:24px auto;text-align:left"><b>About this experience</b><p>Apps, files, and settings are simulated. External websites you choose to visit may use your internet connection. Your notes stay in this browser tab and are not uploaded.</p><small>Version 1.0 · Web demo</small></div></div>`;
+        return `<div class="about"><h2>App unavailable</h2><p>This feature is part of the Windows 11 web simulation.</p></div>`;
+      }
+
+      function buildObbyStage(stage) {
+        const difficulty=(stage-1)/19;
+        const platforms=[{x:0,y:310,w:180,h:50}];
+        const heightPattern=[-1,1,0,1,-1,0,1];
+        let edge=180,y=310;
+        for(let i=0;i<heightPattern.length;i++){
+          const gap=Math.round(48+difficulty*62+((stage+i)%3)*5);
+          const width=Math.max(56,Math.round(132-difficulty*72+(i%2)*10));
+          y=Math.max(165,Math.min(300,y+heightPattern[i]*(16+difficulty*34)));
+          const x=edge+gap;
+          platforms.push({x,y,w:width,h:14});
+          edge=x+width;
+        }
+        const finishY=285,finishX=edge+Math.round(48+difficulty*62+(stage%3)*5);
+        platforms.push({x:finishX,y:finishY,w:260,h:75});
+        return {platforms,goalX:finishX+130,finishY,worldWidth:finishX+280};
+      }
+
+      function obbyDifficulty(stage) {
+        if(stage===1)return "EASY";
+        if(stage<=4)return "EASY";
+        if(stage<=8)return "MEDIUM";
+        if(stage<=12)return "HARD";
+        if(stage<=16)return "VERY HARD";
+        return "VERY VERY VERY HARD";
+      }
+
+      function createArcadeState() {
+        return {mode:"obby",keys:new Set(),player:{x:38,y:272,w:24,h:38,vy:0,grounded:false},
+          camera:0,score:0,targetIndex:0,hitAt:{},elapsed:0,jumpQueued:false,complete:false,
+          speech:"",speechUntil:0,stage:1,platforms:[],goalX:0,finishY:285,worldWidth:0,playerHp:100,npcHp:[100,100,100,100],
+          npcRespawnAt:[0,0,0,0],projectiles:[],nextNpcShot:0,enemyShotIndex:0,playerShotUntil:0,lastTaggedPosition:null};
+      }
+
+      function resetArcade(win) {
+        const state=win.arcadeState;
+        state.player={x:state.mode==="blaster"?65:38,y:272,w:24,h:38,vy:0,grounded:state.mode==="blaster"};
+        state.camera=0;state.score=0;state.targetIndex=0;state.hitAt={};state.jumpQueued=false;
+        state.complete=false;state.speech="";state.speechUntil=0;state.keys.clear();
+        state.playerHp=100;state.npcHp=[100,100,100,100];state.npcRespawnAt=[0,0,0,0];
+        state.projectiles=[];state.nextNpcShot=0;state.enemyShotIndex=0;state.playerShotUntil=0;state.lastTaggedPosition=null;
+        if(state.mode==="obby"){
+          const course=buildObbyStage(state.stage);
+          state.platforms=course.platforms;state.goalX=course.goalX;state.finishY=course.finishY;state.worldWidth=course.worldWidth;
+          $('[data-game-next]',win).hidden=true;
+          arcadeStatus(win,`Stage ${state.stage}/20 · ${obbyDifficulty(state.stage)} — reach the glowing portal!`);
+        }else $('[data-game-next]',win).hidden=true;
+        if(state.mode==="blaster") arcadeStatus(win,"Tag friendly NPCs and dodge their return shots. Move with A/D or ←/→.");
+        if(state.mode==="hangout") arcadeStatus(win,"Welcome to the plaza! Click an NPC or choose a chat below.");
+      }
+
+      function arcadeStatus(win,message) {
+        $(".arcade-status",win).textContent=message;
+      }
+
+      function setArcadeMode(win,mode) {
+        const settings={
+          obby:{title:"Cloud Jump Obby",action:"Jump",help:"Move with A/D or ←/→. Jump with Space, W, ↑, or the buttons. Reach the glowing portal."},
+          blaster:{title:"Friendly NPC Blaster",action:"Fire",help:"Move with A/D or ←/→. Jump with Space, W, ↑, or Jump. Click an NPC or press F/Fire to tag it; dodge return shots and watch your HP."},
+          hangout:{title:"Plaza Hangout",action:"Wave",help:"Chat with Mia, Leo, and Zoe using the buttons, or click a character in the plaza."}
+        };
+        if(!settings[mode])return;
+        win.arcadeState.mode=mode;
+        win.querySelectorAll("[data-game-mode]").forEach(button=>button.classList.toggle("selected",button.dataset.gameMode===mode));
+        $("[data-game-title]",win).textContent=settings[mode].title;
+        $("[data-game-help]",win).textContent=settings[mode].help;
+        $('[data-game-input="action"]',win).textContent=settings[mode].action;
+        $(".game-canvas",win).dataset.mode=mode;
+        $(".arcade-movement",win).hidden=mode==="hangout";
+        $('[data-game-input="jump"]',win).hidden=mode==="hangout";
+        $(".hangout-actions",win).hidden=mode!=="hangout";
+        resetArcade(win);
+      }
+
+      function launchArcadeGame(win,mode) {
+        $("[data-arcade-home]",win).hidden=true;
+        $("[data-arcade-play]",win).hidden=false;
+        $("[data-arcade-home-button]",win).hidden=false;
+        setArcadeMode(win,mode);
+        $(".game-canvas",win).focus();
+      }
+
+      function returnArcadeHome(win) {
+        $("[data-arcade-home]",win).hidden=false;
+        $("[data-arcade-play]",win).hidden=true;
+        $("[data-arcade-home-button]",win).hidden=true;
+        win.arcadeState.keys.clear();
+      }
+
+      function updateArcadeAccounts() {
+        for(const win of openWindows.values()){
+          if(win.dataset.app!=="roblox")continue;
+          const status=$("[data-account-status]",win);
+          status.textContent=activeArcadeProfile?`👤 Signed in as ${activeArcadeProfile}`:"👤 Playing as Guest";
+          $("[data-account-logout]",win).hidden=!activeArcadeProfile;
+          $(".arcade-hero small",win).textContent=activeArcadeProfile?"Local Demo Profile":"Guest Home";
+          $(".arcade-hero h2",win).textContent=activeArcadeProfile?`Welcome back, ${activeArcadeProfile}!`:"What will you play today?";
+        }
+      }
+
+      function openArcadeAccount(win,mode) {
+        const dialog=$("[data-account-dialog]",win),form=$("[data-account-form]",win);
+        form.dataset.mode=mode;
+        $("[data-account-title]",form).textContent=mode==="signup"?"Create a demo profile":"Log in to the demo";
+        $("[data-account-submit]",form).textContent=mode==="signup"?"Sign Up":"Log In";
+        $("[data-account-switch]",form).textContent=mode==="signup"?"Already have a demo profile? Log In":"Create a demo profile";
+        $("[data-account-message]",form).textContent="";
+        const input=$("[data-account-name]",form);
+        input.value=mode==="login"?"Oxpr":"";
+        dialog.hidden=false;
+        input.focus();
+      }
+
+      function submitArcadeAccount(form) {
+        const win=form.closest(".window"),name=$("[data-account-name]",form).value.trim();
+        const message=$("[data-account-message]",form);
+        if(!/^[A-Za-z0-9_]{3,20}$/.test(name)){
+          message.textContent="Use 3–20 letters, numbers, or underscores.";
+          return;
+        }
+        const key=name.toLowerCase(),mode=form.dataset.mode;
+        if(mode==="signup"){
+          if(arcadeProfiles.has(key)){
+            message.textContent="That demo name already exists. Try logging in instead.";
+            return;
+          }
+          arcadeProfiles.set(key,name);
+        }else if(!arcadeProfiles.has(key)){
+          message.textContent="No local demo profile with that name. Sign up first.";
+          return;
+        }
+        activeArcadeProfile=arcadeProfiles.get(key);
+        updateArcadeAccounts();
+        $("[data-account-dialog]",win).hidden=true;
+      }
+
+      function arcadeNpcPositions(state,count) {
+        const bases=count===3?[190,400,610]:[135,315,495,675];
+        return bases.map((x,index)=>({x:x+Math.sin(state.elapsed/850+index)*18,y:310,index}));
+      }
+
+      function drawArcadePerson(ctx,x,feet,color,name) {
+        ctx.fillStyle="rgba(22,39,62,.16)";ctx.beginPath();ctx.ellipse(x,feet+2,20,5,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=color;ctx.fillRect(x-14,feet-43,28,32);
+        ctx.fillStyle="#ffd9b4";ctx.beginPath();ctx.arc(x,feet-55,13,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#283247";ctx.beginPath();ctx.arc(x-4,feet-57,1.5,0,Math.PI*2);ctx.arc(x+4,feet-57,1.5,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle="#9f594e";ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,feet-53,4,.15,Math.PI-.15);ctx.stroke();
+        ctx.fillStyle=color;ctx.fillRect(x-12,feet-11,9,11);ctx.fillRect(x+3,feet-11,9,11);
+        ctx.fillStyle="#27344a";ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillText(name,x,feet+18);
+      }
+
+      function drawObby(win,ctx,state) {
+        const sky=ctx.createLinearGradient(0,0,0,360);sky.addColorStop(0,"#85c9ff");sky.addColorStop(1,"#e4f7ff");
+        ctx.fillStyle=sky;ctx.fillRect(0,0,800,360);
+        ctx.fillStyle="rgba(255,255,255,.72)";
+        for(let i=0;i<5;i++){const x=((i*190-state.camera*.18)%920+920)%920-50;ctx.beginPath();ctx.arc(x,65+(i%2)*30,22,0,Math.PI*2);ctx.arc(x+25,59+(i%2)*30,29,0,Math.PI*2);ctx.arc(x+53,67+(i%2)*30,19,0,Math.PI*2);ctx.fill();}
+        ctx.fillStyle="#edb7e7";ctx.fillRect(0,340,800,20);
+        for(const platform of state.platforms){
+          const x=platform.x-state.camera;if(x+platform.w<0||x>800)continue;
+          ctx.fillStyle="#a77cf1";ctx.fillRect(x,platform.y,platform.w,platform.h);
+          ctx.fillStyle="#d8bbff";ctx.fillRect(x,platform.y,platform.w,5);
+          ctx.fillStyle="rgba(75,41,133,.18)";ctx.fillRect(x,platform.y+platform.h-4,platform.w,4);
+        }
+        const portalX=state.goalX-state.camera,portalY=state.finishY-48;
+        ctx.strokeStyle="#36edbd";ctx.lineWidth=8;ctx.beginPath();ctx.ellipse(portalX,portalY,23,42,0,0,Math.PI*2);ctx.stroke();
+        ctx.fillStyle="rgba(54,237,189,.16)";ctx.beginPath();ctx.ellipse(portalX,portalY,18,36,0,0,Math.PI*2);ctx.fill();
+        drawArcadePerson(ctx,state.player.x-state.camera+state.player.w/2,state.player.y+state.player.h,"#ffb84d","Guest");
+        ctx.fillStyle="#243651";ctx.font="bold 14px system-ui";ctx.textAlign="left";
+        ctx.fillText(state.stage===20?`STAGE 20 / 20 · ${obbyDifficulty(state.stage)}`:`STAGE ${state.stage} / 20 · ${obbyDifficulty(state.stage)}`,18,27);
+        if(state.complete){ctx.textAlign="center";ctx.font="bold 22px system-ui";ctx.fillText(state.stage===20?"🏆 ALL 20 STAGES COMPLETE!":`🏆 STAGE ${state.stage} CLEAR!`,400,88);}
+      }
+
+      function drawHealthBar(ctx,x,y,width,value,color) {
+        ctx.fillStyle="rgba(26,39,58,.68)";ctx.fillRect(x,y,width,7);
+        ctx.fillStyle=color;ctx.fillRect(x,y,width*Math.max(0,value)/100,7);
+        ctx.strokeStyle="rgba(255,255,255,.82)";ctx.lineWidth=1;ctx.strokeRect(x,y,width,7);
+      }
+
+      function drawBlaster(ctx,state) {
+        const sky=ctx.createLinearGradient(0,0,0,360);sky.addColorStop(0,"#acdfff");sky.addColorStop(1,"#f2faff");
+        ctx.fillStyle=sky;ctx.fillRect(0,0,800,360);
+        ctx.fillStyle="#79cb83";ctx.fillRect(0,278,800,82);
+        ctx.fillStyle="#61b96e";ctx.fillRect(0,278,800,12);
+        ctx.fillStyle="#243651";ctx.font="bold 14px system-ui";ctx.textAlign="left";ctx.fillText(`FOAM DART TAGS: ${state.score}`,18,24);
+        ctx.fillText(`GUEST HP ${state.playerHp}`,18,42);drawHealthBar(ctx,18,49,150,state.playerHp,"#35bd76");
+        const colors=["#ff8b79","#6aabf7","#c38bf1","#f2bb52"];
+        for(const npc of arcadeNpcPositions(state,4)){
+          if(state.npcHp[npc.index]<=0)continue;
+          if(state.hitAt[npc.index]>state.elapsed){ctx.strokeStyle="#fff";ctx.lineWidth=4;ctx.beginPath();ctx.arc(npc.x,npc.y-36,34,0,Math.PI*2);ctx.stroke();}
+          ctx.fillStyle="#243651";ctx.font="10px system-ui";ctx.textAlign="center";ctx.fillText(`NPC HP ${state.npcHp[npc.index]}`,npc.x,npc.y-98);
+          drawHealthBar(ctx,npc.x-28,npc.y-91,56,state.npcHp[npc.index],"#ee6574");
+          drawArcadePerson(ctx,npc.x,npc.y,colors[npc.index],["Milo","Pip","Nora","Kai"][npc.index]);
+        }
+        const playerFeet=state.player.y+state.player.h;
+        drawArcadePerson(ctx,state.player.x,playerFeet,"#ffb84d","Guest");
+        ctx.fillStyle="#304a77";ctx.fillRect(state.player.x+8,playerFeet-36,25,9);ctx.fillRect(state.player.x+20,playerFeet-29,8,7);
+        ctx.fillStyle="#62e5ff";ctx.fillRect(state.player.x+29,playerFeet-34,7,5);
+        for(const shot of state.projectiles){
+          ctx.fillStyle="#ff74bd";ctx.beginPath();ctx.arc(shot.x,shot.y,6,0,Math.PI*2);ctx.fill();
+          ctx.strokeStyle="rgba(255,255,255,.8)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(shot.x,shot.y,9,0,Math.PI*2);ctx.stroke();
+        }
+        if(state.playerShotUntil>state.elapsed&&state.lastTaggedPosition){
+          ctx.strokeStyle="rgba(67,145,255,.8)";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(state.player.x+35,276);ctx.lineTo(state.lastTaggedPosition.x,state.lastTaggedPosition.y-35);ctx.stroke();
+        }
+        ctx.fillStyle="#34425a";ctx.font="11px system-ui";ctx.textAlign="left";ctx.fillText("Foam blaster",state.player.x-4,350);
+      }
+
+      function drawHangout(ctx,state) {
+        const sky=ctx.createLinearGradient(0,0,0,360);sky.addColorStop(0,"#93d5ff");sky.addColorStop(.68,"#e8f7ff");sky.addColorStop(.69,"#8acb87");sky.addColorStop(1,"#72b979");
+        ctx.fillStyle=sky;ctx.fillRect(0,0,800,360);
+        ctx.fillStyle="#ffe286";ctx.beginPath();ctx.arc(690,74,34,0,Math.PI*2);ctx.fill();
+        for(const x of [70,735]){ctx.fillStyle="#8e603d";ctx.fillRect(x-5,210,10,75);ctx.fillStyle="#4da96d";ctx.beginPath();ctx.arc(x,192,34,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x-18,208,23,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x+19,209,23,0,Math.PI*2);ctx.fill();}
+        ctx.fillStyle="#bb8556";ctx.fillRect(330,260,140,9);ctx.fillRect(342,269,8,18);ctx.fillRect(450,269,8,18);
+        const colors=["#f28a9d","#65a9ed","#9e83ee"];
+        arcadeNpcPositions(state,3).forEach((npc,index)=>drawArcadePerson(ctx,npc.x,npc.y,colors[index],["Mia","Leo","Zoe"][index]));
+        if(state.speech&&state.speechUntil>state.elapsed){
+          ctx.fillStyle="rgba(255,255,255,.96)";ctx.strokeStyle="#cbd8e8";ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(218,27,364,48,10);ctx.fill();ctx.stroke();
+          ctx.fillStyle="#29374d";ctx.font="13px system-ui";ctx.textAlign="center";ctx.fillText(state.speech.slice(0,55),400,56);
+        }
+        ctx.fillStyle="#34425a";ctx.font="bold 14px system-ui";ctx.textAlign="left";ctx.fillText("SUNNY PLAZA",18,27);
+      }
+
+      function updateArcade(win,time) {
+        const state=win.arcadeState;state.elapsed=time;
+        if(state.mode==="blaster"){updateBlaster(win,time);return;}
+        if(state.mode!=="obby"||state.complete)return;
+        const player=state.player,previousBottom=player.y+player.h;
+        const direction=(state.keys.has("right")?1:0)-(state.keys.has("left")?1:0);
+        player.x=Math.max(0,Math.min(state.worldWidth-24,player.x+direction*4.1));
+        if(state.jumpQueued&&player.grounded){player.vy=-12.3;player.grounded=false;}
+        state.jumpQueued=false;
+        player.vy=Math.min(player.vy+.58,13);player.y+=player.vy;player.grounded=false;
+        for(const platform of state.platforms){
+          const overlaps=player.x+player.w>platform.x&&player.x<platform.x+platform.w;
+          if(overlaps&&player.vy>=0&&previousBottom<=platform.y&&player.y+player.h>=platform.y){
+            player.y=platform.y-player.h;player.vy=0;player.grounded=true;
+          }
+        }
+        if(player.y>390){player.x=38;player.y=272;player.vy=0;player.grounded=true;state.camera=0;arcadeStatus(win,`Stage ${state.stage}/20 — back to the start. Try that jump again.`);}
+        state.camera=Math.max(0,Math.min(state.worldWidth-800,player.x-250));
+        if(player.x>=state.goalX-18&&player.grounded){
+          state.complete=true;
+          if(state.stage===20)arcadeStatus(win,"Incredible! You beat all 20 obby stages!");
+          else arcadeStatus(win,`Stage ${state.stage} clear! Ready for stage ${state.stage+1}?`);
+          $('[data-game-next]',win).hidden=state.stage>=20;
+        }
+      }
+
+      function updateBlaster(win,time) {
+        const state=win.arcadeState,player=state.player;
+        const direction=(state.keys.has("right")?1:0)-(state.keys.has("left")?1:0);
+        player.x=Math.max(35,Math.min(765,player.x+direction*4.4));
+        if(state.jumpQueued&&player.grounded){player.vy=-11.5;player.grounded=false;}
+        state.jumpQueued=false;
+        player.vy=Math.min(player.vy+.58,13);player.y+=player.vy;player.grounded=false;
+        if(player.y+player.h>=310){player.y=310-player.h;player.vy=0;player.grounded=true;}
+        for(let i=0;i<state.npcHp.length;i++){
+          if(state.npcHp[i]===0&&time>=state.npcRespawnAt[i]){
+            state.npcHp[i]=100;arcadeStatus(win,`${["Milo","Pip","Nora","Kai"][i]} is back in the match!`);
+          }
+        }
+        if(!state.nextNpcShot)state.nextNpcShot=time+650;
+        if(time>=state.nextNpcShot){
+          const alive=state.npcHp.map((hp,index)=>hp>0?index:-1).filter(index=>index>=0);
+          if(alive.length){
+            const index=alive[state.enemyShotIndex++%alive.length],npc=arcadeNpcPositions(state,4)[index];
+            const dx=player.x-npc.x,dy=player.y+19-(npc.y-28),distance=Math.hypot(dx,dy)||1,speed=2.8;
+            state.projectiles.push({x:npc.x,y:npc.y-30,vx:dx/distance*speed,vy:dy/distance*speed});
+          }
+          state.nextNpcShot=time+1050;
+        }
+        state.projectiles=state.projectiles.filter(shot=>{
+          shot.x+=shot.vx;shot.y+=shot.vy;
+          if(Math.hypot(shot.x-player.x,shot.y-(player.y+18))<23){
+            state.playerHp=Math.max(0,state.playerHp-12);
+            if(state.playerHp===0){state.playerHp=100;player.x=65;arcadeStatus(win,"Guest respawned with full HP—dodge the next shot!");}
+            else arcadeStatus(win,`Tagged by an NPC! Guest HP: ${state.playerHp}/100.`);
+            return false;
+          }
+          return shot.x>-20&&shot.x<820&&shot.y>-20&&shot.y<390;
+        });
+      }
+
+      function drawArcade(win,time) {
+        if(!win.isConnected)return;
+        const canvas=$(".game-canvas",win),ctx=canvas.getContext("2d"),state=win.arcadeState;
+        if(!ctx)return;
+        state.elapsed=time;
+        if(state.mode==="obby")drawObby(win,ctx,state);
+        if(state.mode==="blaster")drawBlaster(ctx,state);
+        if(state.mode==="hangout")drawHangout(ctx,state);
+      }
+
+      function tagArcadeNpc(win,index) {
+        const state=win.arcadeState,target=((index%4)+4)%4;
+        if(state.npcHp[target]<=0){arcadeStatus(win,"That NPC is respawning—choose another target.");return;}
+        state.npcHp[target]=Math.max(0,state.npcHp[target]-25);
+        state.score++;state.hitAt[target]=performance.now()+350;
+        state.playerShotUntil=performance.now()+130;
+        state.lastTaggedPosition=arcadeNpcPositions(state,4)[target];
+        if(state.npcHp[target]===0){
+          state.npcRespawnAt[target]=performance.now()+2600;
+          arcadeStatus(win,`Target down and respawning! Foam dart tags: ${state.score}.`);
+        }else arcadeStatus(win,`Good shot! ${["Milo","Pip","Nora","Kai"][target]} has ${state.npcHp[target]} HP left. Tags: ${state.score}.`);
+      }
+
+      function chatWithNpc(win,index,message) {
+        const state=win.arcadeState;
+        state.speech=message;state.speechUntil=performance.now()+3200;
+        arcadeStatus(win,`${["Mia","Leo","Zoe"][index]}: “${message}”`);
+      }
+
+      function performArcadeAction(win) {
+        const state=win.arcadeState;
+        if(state.mode==="obby"){state.jumpQueued=true;return;}
+        if(state.mode==="blaster"){
+          const target=Array.from({length:4},(_,offset)=>(state.targetIndex+offset)%4).find(index=>state.npcHp[index]>0);
+          if(target===undefined){arcadeStatus(win,"All NPCs are respawning—one moment!");return;}
+          state.targetIndex=(target+1)%4;tagArcadeNpc(win,target);return;
+        }
+        const lines=["This plaza is my favorite spot!","Let's race to the fountain!","Thanks for hanging out with me!"];
+        const index=state.targetIndex++%3;
+        chatWithNpc(win,index,lines[index]);
+      }
+
+      function startArcade(win) {
+        const tick=time=>{
+          if(!win.isConnected)return;
+          if(win.style.display!=="none"){updateArcade(win,time);drawArcade(win,time);}
+          win.arcadeFrame=requestAnimationFrame(tick);
+        };
+        win.arcadeFrame=requestAnimationFrame(tick);
+      }
+
+      function settingsPage(category) {
+        const pages = {
+          "System": `<section class="settings-card"><h3>System</h3><div class="setting-row"><span>Display<small>Brightness and display preferences</small></span><input type="range" min="25" max="100" value="82" data-setting-control="Brightness"></div><div class="setting-row"><span>Sound<small>Volume for this simulation</small></span><input type="range" min="0" max="100" value="60" data-setting-control="Volume"></div><div class="setting-row"><span>Notifications<small>Show simulated app notifications</small></span><input class="toggle" type="checkbox" checked data-setting-control="Notifications"></div><div class="setting-row"><span>Power & battery<small>Battery level</small></span><span>100%</span></div></section><section class="settings-card"><b>Windows Update</b><p>You're up to date (simulation).</p><button data-setting-action="Check for updates">Check for updates</button></section>`,
+          "Bluetooth & devices": `<section class="settings-card"><h3>Bluetooth & devices</h3><div class="setting-row"><span>Bluetooth<small>Connect devices to this simulated desktop</small></span><input class="toggle" type="checkbox" data-setting-control="Bluetooth"></div><div class="setting-row"><span>Devices<small>No devices are connected</small></span><button data-setting-action="Add a device">Add device</button></div><div class="setting-row"><span>Printers & scanners<small>Manage simulated printers</small></span><button data-setting-action="Add a printer">Add device</button></div></section>`,
+          "Network & internet": `<section class="settings-card"><h3>Network & internet</h3><div class="setting-row"><span>Wi-Fi<small>Connected (simulation)</small></span><input class="toggle" type="checkbox" checked data-setting-control="Wi-Fi"></div><div class="setting-row"><span>Airplane mode<small>Turn off wireless connections</small></span><input class="toggle" type="checkbox" data-setting-control="Airplane mode"></div><div class="setting-row"><span>Data usage<small>Network usage for this simulation</small></span><span>0 GB</span></div></section>`,
+          "Personalization": `<section class="settings-card"><h3>Choose your mode</h3><p>Set the appearance for this desktop simulation.</p><div class="setting-options">${["light","dark","system"].map(mode=>`<button data-theme-choice="${mode}" aria-pressed="${appearanceMode===mode}">${mode[0].toUpperCase()+mode.slice(1)}</button>`).join("")}</div></section><section class="settings-card"><h3>Personalize your desktop</h3><p>Choose a simulated desktop wallpaper.</p><div class="setting-options"><button data-wallpaper="bloom">Blue bloom</button><button data-wallpaper="coast">Coast</button><button data-wallpaper="dusk">Dusk</button></div><div class="setting-row"><span>Taskbar alignment<small>Choose where taskbar icons appear</small></span><span class="setting-options"><button data-taskbar-align="left" aria-pressed="${taskbarAlignment==="left"}">Left</button><button data-taskbar-align="center" aria-pressed="${taskbarAlignment==="center"}">Center</button></span></div></section>`,
+          "Apps": `<section class="settings-card"><h3>Installed apps</h3><p>Apps included in this web simulation:</p>${apps.map(app=>`<div class="setting-row"><span>${app.icon} &nbsp; ${esc(app.name)}<small>Available in this desktop demo</small></span><button data-setting-action="Open ${esc(app.name)}" data-open-app="${esc(app.id)}">Open</button></div>`).join("")}</section>`,
+          "Accounts": `<section class="settings-card"><h3>Your account</h3><div class="setting-row"><span>Local User<small>Local account · No sign-in required</small></span><span>👤</span></div><div class="setting-row"><span>Remember my preferences<small>Saved only in this browser</small></span><input class="toggle" type="checkbox" checked data-setting-control="Remember my preferences"></div></section>`,
+          "Windows Update": `<section class="settings-card"><h3>Windows Update</h3><p>You're up to date (simulation).</p><div class="setting-row"><span>Last checked<small>Just now</small></span><span>✓</span></div><button data-setting-action="Check for updates">Check for updates</button></section>`
+        };
+        return pages[category] || pages.System;
+      }
+
+      function renderSettingsPage(win, category) {
+        $(".settings-main h2", win).textContent = category;
+        $(".settings-page", win).innerHTML = settingsPage(category);
+        $(".setting-feedback", win).textContent = "";
+      }
+
+      function resolveBrowserAddress(input) {
+        const value = input.trim();
+        if (!value) return null;
+        if (/^[a-z][a-z\d+.-]*:/i.test(value) && !/^https?:\/\//i.test(value)) {
+          throw new Error("Only web addresses (http or https) are supported.");
+        }
+        const localAddress = /^(?:https?:\/\/)?localhost(?::\d+)?(?:\/|$)/i.test(value);
+        if (/\s/.test(value) || (!value.includes(".") && !/^https?:\/\//i.test(value) && !localAddress)) {
+          return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
+        }
+        const candidate = /^https?:\/\//i.test(value) ? value : `https://${value}`;
+        const url = new URL(candidate);
+        if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("Only web addresses (http or https) are supported.");
+        return url.href;
+      }
+
+      function updateBrowserHistoryButtons(win) {
+        const back = $('[data-browser="back"]', win);
+        const forward = $('[data-browser="forward"]', win);
+        back.disabled = win.browserHistoryIndex <= 0;
+        forward.disabled = win.browserHistoryIndex >= win.browserHistory.length - 1;
+      }
+
+      function navigateBrowser(win, input, addHistory = true) {
+        let url;
+        try {
+          url = resolveBrowserAddress(input);
+        } catch (error) {
+          $(".browser-message", win).textContent = error.message;
+          return;
+        }
+        if (!url) {
+          $(".browser-message", win).textContent = "Enter a website address or search term.";
+          return;
+        }
+        if (addHistory) {
+          win.browserHistory.splice(win.browserHistoryIndex + 1);
+          win.browserHistory.push(url);
+          win.browserHistoryIndex = win.browserHistory.length - 1;
+        }
+        win.browserUrl = url;
+        $(".address", win).value = url;
+        $(".browser-home", win).hidden = true;
+        $(".browser-frame", win).classList.add("is-active");
+        $(".browser-frame", win).src = url;
+        window.open(url,"_blank","noopener,noreferrer");
+        $(".browser-message", win).textContent = `Opening ${url} in a new tab. If it didn't open, allow pop-ups or use ↗.`;
+        updateBrowserHistoryButtons(win);
+      }
+
+      function openApp(id) {
+        closePanels();
+        const app = appById(id);
+        if (!app) return;
+        if (openWindows.has(id)) {
+          const existing = openWindows.get(id);
+          existing.style.display = "flex";
+          existing.style.zIndex = ++topZ;
+          activeWindow = existing;
+          refreshTaskbar();
+          return;
+        }
+        const win = document.createElement("section");
+        win.className = "window";
+        win.dataset.app = id;
+        win.style.zIndex = ++topZ;
+        const offset = (windowCount++ % 5) * 23;
+        win.style.left = `calc(50% + ${offset}px)`;
+        win.style.top = `calc(48% + ${offset}px)`;
+        win.innerHTML = `<header class="titlebar"><div class="title-label"><span class="glyph">${app.icon}</span><span>${app.title}</span></div><div class="window-controls"><button data-control="minimize" aria-label="Minimize">—</button><button data-control="maximize" aria-label="Maximize">□</button><button class="close" data-control="close" aria-label="Close">×</button></div></header><div class="app-content">${appBody(id)}</div>`;
+        windowsEl.appendChild(win);
+        if (id === "roblox") {
+          win.arcadeState=createArcadeState();
+          setArcadeMode(win,"obby");
+          startArcade(win);
+        }
+        if (id === "browser") {
+          win.browserHistory = [];
+          win.browserHistoryIndex = -1;
+          $(".browser-frame", win).addEventListener("load", () => {
+            if (win.browserUrl) $(".browser-message", win).textContent = `Preview loaded for ${win.browserUrl}. The website also opened in a real browser tab.`;
+          });
+        }
+        if (id === "settings") renderSettingsPage(win, "System");
+        openWindows.set(id, win);
+        if (id === "roblox") updateArcadeAccounts();
+        activeWindow = win;
+        refreshTaskbar();
+      }
+
+      function refreshTaskbar() {
+        document.querySelectorAll("[data-launch]").forEach(button => {
+          const win = openWindows.get(button.dataset.launch);
+          button.classList.toggle("open", !!win);
+          button.classList.toggle("active", win === activeWindow);
+        });
+      }
+      function closePanels() {
+        overlay.innerHTML = "";
+      }
+      function togglePanel(kind) {
+        const current = overlay.querySelector(`[data-panel="${kind}"]`);
+        closePanels();
+        if (current) return;
+        const panel = document.createElement("section");
+        panel.className = "panel " + (kind === "start" ? "start-panel" : kind === "search" ? "search-panel" : "start-panel");
+        panel.dataset.panel = kind;
+        if (kind === "start") panel.innerHTML = `<input class="start-search" placeholder="Search for apps, settings, and documents" aria-label="Search apps and settings">
+          <div class="panel-heading"><span>Pinned</span><button class="small-button" id="allApps">All apps&nbsp; ›</button></div>
+          <div class="app-grid">${apps.map(app=>`<button class="app-shortcut" data-launch="${app.id}"><span class="glyph">${app.icon}</span><span>${app.name}</span></button>`).join("")}</div>
+          <div class="panel-heading"><span>Recommended</span><button class="small-button">More&nbsp; ›</button></div>
+          <div style="padding:5px 8px;font-size:12px;color:#596270">📝 &nbsp; Welcome to your Windows web simulation</div>
+          <div class="start-footer"><div class="user-chip"><span class="avatar">👤</span><span>Local User</span></div><button class="power-button" id="powerButton" title="Power">⏻</button></div>`;
+        else panel.innerHTML = `<input class="start-search" placeholder="Search for anything" aria-label="Search">
+          <div class="panel-heading"><span>Top apps</span></div><div class="search-results">${apps.slice(0,4).map(app=>`<button class="search-result" data-launch="${app.id}"><span class="glyph">${app.icon}</span><span>${app.name}</span></button>`).join("")}</div>
+          <div class="search-intro">Search the web and your apps. Results are simulated and stay on this device.</div>`;
+        overlay.appendChild(panel);
+        const input = $(".start-search", panel);
+        if (kind === "search") input.classList.add("focused-search");
+        input.focus();
+        input.addEventListener("input", () => updateSearch(panel, input.value));
+      }
+      function updateSearch(panel, query) {
+        if (panel.dataset.panel === "start") {
+          const shortcuts = [...panel.querySelectorAll(".app-shortcut")];
+          shortcuts.forEach(button => button.hidden = !button.textContent.toLowerCase().includes(query.toLowerCase()));
+          panel.querySelector(".panel-heading").firstElementChild.textContent = query ? "Search results" : "Pinned";
+          return;
+        }
+        const results = panel.querySelector(".search-results");
+        const matches = apps.filter(app => app.name.toLowerCase().includes(query.toLowerCase()));
+        results.innerHTML = matches.map(app=>`<button class="search-result" data-launch="${app.id}"><span class="glyph">${app.icon}</span><span>${app.name}</span></button>`).join("") || `<div class="search-intro">No apps found. Try another search.</div>`;
+      }
+      function showQuick() {
+        closePanels();
+        overlay.innerHTML = `<section class="flyout" data-panel="quick"><div class="quick-grid">
+          <button class="quick-tile on" data-toggle><span>◉</span>Wi-Fi</button><button class="quick-tile on" data-toggle><span>ᛒ</span>Bluetooth</button><button class="quick-tile" data-toggle><span>✈</span>Airplane mode</button>
+          <button class="quick-tile" data-toggle><span>🔋</span>Battery saver</button><button class="quick-tile" data-toggle><span>🌙</span>Focus</button><button class="quick-tile on" data-toggle><span>♿</span>Accessibility</button></div>
+          <input class="brightness" type="range" min="25" max="100" value="82" aria-label="Brightness"><div style="display:flex;justify-content:space-between;font-size:12px;color:#596270"><span>🔊 &nbsp; Volume</span><span>🔋 &nbsp; 100%</span></div><input class="brightness" type="range" min="0" max="100" value="60" aria-label="Volume"></section>`;
+      }
+      function showNotifications() {
+        closePanels();
+        overlay.innerHTML = `<section class="notice" data-panel="notice"><div class="panel-heading" style="margin:0 0 14px"><span>Notifications</span><button class="small-button" id="clearNotifications">Clear all</button></div><div class="notice-card"><b>Windows Web Simulation</b><br>Welcome! Explore the desktop, open apps, and customize your settings.<br><small style="color:#77808e">Just now</small></div><div class="panel-heading"><span>Calendar</span><span id="calendarMonth"></span></div><div class="notice-card" id="calendar"></div></section>`;
+        const now = new Date();
+        $("#calendarMonth", overlay).textContent = now.toLocaleString([], {month:"long",year:"numeric"});
+        $("#calendar", overlay).textContent = now.toLocaleDateString([], {weekday:"long",month:"long",day:"numeric",year:"numeric"});
+      }
+      function showContextMenu(x,y) {
+        closePanels();
+        const menu = document.createElement("div");
+        menu.className = "context-menu";
+        menu.style.left = Math.min(x, innerWidth-220)+"px";
+        menu.style.top = Math.min(y, innerHeight-210)+"px";
+        menu.innerHTML = `<button data-action="view">▦ &nbsp; View &nbsp; ›</button><button data-action="sort">⇅ &nbsp; Sort by &nbsp; ›</button><button data-action="refresh">⟳ &nbsp; Refresh</button><hr style="border:0;border-top:1px solid #e4e7ed"><button data-action="new">＋ &nbsp; New &nbsp; ›</button><button data-action="personalize">🎨 &nbsp; Personalize</button><button data-action="about">ⓘ &nbsp; About this simulation</button>`;
+        overlay.appendChild(menu);
+      }
+      function showIconContextMenu(appId,x,y) {
+        closePanels();
+        const app = appById(appId);
+        if (!app) return;
+        const pinned = pinnedAppIds.includes(appId);
+        const menu = document.createElement("div");
+        menu.className = "context-menu";
+        menu.style.left = Math.min(x, innerWidth-220)+"px";
+        menu.style.top = Math.min(y, innerHeight-180)+"px";
+        menu.dataset.app = appId;
+        menu.innerHTML = `<button data-action="open-app">▶ &nbsp; Open ${esc(app.name)}</button><button data-action="${pinned?"unpin-app":"pin-app"}">${pinned?"⊖ &nbsp; Unpin from taskbar":"📌 &nbsp; Pin to taskbar"}</button><hr style="border:0;border-top:1px solid #e4e7ed"><div style="padding:6px 10px;color:#68717e;font-size:11px">Drag icons to rearrange</div>`;
+        overlay.appendChild(menu);
+      }
+
+      function setClock() {
+        const now = new Date();
+        $("#time").textContent = now.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+        $("#date").textContent = now.toLocaleDateString([], {month:"numeric",day:"numeric",year:"numeric"});
+      }
+      function applyAppearance(mode) {
+        appearanceMode = mode;
+        const isDark = mode === "dark" || (mode === "system" && !!systemThemeQuery?.matches);
+        document.body.dataset.theme = isDark ? "dark" : "light";
+        document.querySelectorAll("[data-theme-choice]").forEach(button => {
+          button.setAttribute("aria-pressed",String(button.dataset.themeChoice === mode));
+        });
+      }
+      function applyTaskbarAlignment(alignment) {
+        taskbarAlignment = alignment;
+        document.body.dataset.taskbarAlign = alignment;
+        document.querySelectorAll("[data-taskbar-align]").forEach(button => {
+          button.setAttribute("aria-pressed",String(button.dataset.taskbarAlign === alignment));
+        });
+      }
+      function calculate(key, win) {
+        const display = $(".calc-display",win), history = $(".calc-history",win);
+        const number = Number(calcValue);
+        if (/^\d$/.test(key)) {
+          calcValue = calcFresh || calcValue === "0" ? key : calcValue + key;
+          calcFresh = false;
+        } else if (key === ".") {
+          if (calcFresh) { calcValue="0."; calcFresh=false; }
+          else if (!calcValue.includes(".")) calcValue += ".";
+        } else if (key === "C" || key === "CE") {
+          calcValue="0"; calcStored=null; calcOperator=null; calcFresh=false; history.textContent="";
+        } else if (key === "⌫") {
+          calcValue = calcValue.length > 1 ? calcValue.slice(0,-1) : "0";
+        } else if (key === "+/-") calcValue = String(number * -1);
+        else if (key === "%") calcValue = String(number / 100);
+        else if (key === "1/x") calcValue = number === 0 ? "Cannot divide by zero" : String(1/number);
+        else if (key === "x²") calcValue=String(number*number);
+        else if (key === "√x") calcValue=number < 0 ? "Invalid input" : String(Math.sqrt(number));
+        else if (["÷","×","−","+"].includes(key)) {
+          calcStored=number; calcOperator=key; calcFresh=true; history.textContent=`${calcValue} ${key}`;
+        } else if (key === "=" && calcOperator && calcStored !== null) {
+          const a=calcStored,b=number;
+          const result = calcOperator==="+"?a+b:calcOperator==="−"?a-b:calcOperator==="×"?a*b:b===0?NaN:a/b;
+          history.textContent=`${calcStored} ${calcOperator} ${calcValue} =`;
+          calcValue=Number.isFinite(result)?String(Number(result.toPrecision(11))):"Cannot divide by zero";
+          calcStored=null; calcOperator=null; calcFresh=true;
+        }
+        display.textContent=calcValue.length>15?Number(calcValue).toExponential(6):calcValue;
+      }
+
+      populateDesktop();
+      applyAppearance(appearanceMode);
+      applyTaskbarAlignment(taskbarAlignment);
+      setClock();
+      setInterval(setClock,15000);
+      systemThemeQuery?.addEventListener("change", () => {
+        if (appearanceMode === "system") applyAppearance("system");
+      });
+
+      document.addEventListener("click", event => {
+        const launch = event.target.closest("[data-launch]");
+        if (launch) { openApp(launch.dataset.launch); return; }
+        const start = event.target.closest("#startButton");
+        if (start) { togglePanel("start"); return; }
+        if (event.target.closest("#searchButton")) { togglePanel("search"); return; }
+        if (event.target.closest("#quickButton")) { showQuick(); return; }
+        if (event.target.closest("#bellButton") || event.target.closest("#clockButton")) { showNotifications(); return; }
+        if (event.target.closest("#allApps")) {
+          const panel=overlay.querySelector(".start-panel");
+          if(panel) { $(".panel-heading",panel).firstElementChild.textContent="All apps"; $(".start-search",panel).focus(); }
+          return;
+        }
+        if (event.target.closest("#powerButton")) {
+          const power=event.target.closest("#powerButton");
+          power.title="This is a web simulation — your device won't shut down.";
+          power.textContent="✓";
+          setTimeout(()=>{if(power.isConnected){power.textContent="⏻";power.title="Power"}},1800);
+          return;
+        }
+        const control=event.target.closest("[data-control]");
+        if(control) {
+          const win=control.closest(".window"), action=control.dataset.control, id=win.dataset.app;
+          if(action==="close"){if(win.arcadeFrame)cancelAnimationFrame(win.arcadeFrame);win.remove();openWindows.delete(id);if(activeWindow===win)activeWindow=null;refreshTaskbar();}
+          if(action==="minimize"){win.style.display="none";if(activeWindow===win)activeWindow=null;refreshTaskbar();}
+          if(action==="maximize")win.classList.toggle("maximized");
+          return;
+        }
+        const accountOpen=event.target.closest("[data-account-open]");
+        if(accountOpen){openArcadeAccount(accountOpen.closest(".window"),accountOpen.dataset.accountOpen);return;}
+        const accountClose=event.target.closest("[data-account-close]");
+        if(accountClose){accountClose.closest("[data-account-dialog]").hidden=true;return;}
+        const accountOverlay=event.target.closest("[data-account-dialog]");
+        if(accountOverlay&&event.target===accountOverlay){accountOverlay.hidden=true;return;}
+        const accountSwitch=event.target.closest("[data-account-switch]");
+        if(accountSwitch){openArcadeAccount(accountSwitch.closest(".window"),accountSwitch.closest("[data-account-form]").dataset.mode==="login"?"signup":"login");return;}
+        const accountLogout=event.target.closest("[data-account-logout]");
+        if(accountLogout){activeArcadeProfile=null;updateArcadeAccounts();return;}
+        const arcadeLaunch=event.target.closest("[data-arcade-launch]");
+        if(arcadeLaunch){launchArcadeGame(arcadeLaunch.closest(".window"),arcadeLaunch.dataset.arcadeLaunch);return;}
+        const arcadeHome=event.target.closest("[data-arcade-home-button]");
+        if(arcadeHome){returnArcadeHome(arcadeHome.closest(".window"));return;}
+        const gameMode=event.target.closest("[data-game-mode]");
+        if(gameMode){setArcadeMode(gameMode.closest(".window"),gameMode.dataset.gameMode);return;}
+        const gameReset=event.target.closest("[data-game-reset]");
+        if(gameReset){resetArcade(gameReset.closest(".window"));return;}
+        const nextStage=event.target.closest("[data-game-next]");
+        if(nextStage){
+          const win=nextStage.closest(".window"),state=win.arcadeState;
+          if(state.mode==="obby"&&state.complete&&state.stage<20){state.stage++;resetArcade(win);}
+          return;
+        }
+        const gameInput=event.target.closest("[data-game-input]");
+        if(gameInput){
+          const win=gameInput.closest(".window"),input=gameInput.dataset.gameInput;
+          if(input==="jump")win.arcadeState.jumpQueued=true;
+          if(input==="action")performArcadeAction(win);
+          return;
+        }
+        const hangoutButton=event.target.closest("[data-hangout-say]");
+        if(hangoutButton){chatWithNpc(hangoutButton.closest(".window"),Number(hangoutButton.dataset.hangoutNpc),hangoutButton.dataset.hangoutSay);return;}
+        const gameCanvas=event.target.closest(".game-canvas");
+        if(gameCanvas){
+          const win=gameCanvas.closest(".window"),state=win.arcadeState,rect=gameCanvas.getBoundingClientRect();
+          const x=(event.clientX-rect.left)*gameCanvas.width/rect.width,y=(event.clientY-rect.top)*gameCanvas.height/rect.height;
+          if(state.mode==="blaster"){
+            const target=arcadeNpcPositions(state,4).find(npc=>state.npcHp[npc.index]>0&&Math.abs(npc.x-x)<35&&y>npc.y-83&&y<npc.y+5);
+            if(target)tagArcadeNpc(win,target.index);else arcadeStatus(win,"Aim at one of the friendly NPCs and tap to tag them.");
+          } else if(state.mode==="hangout"){
+            const target=arcadeNpcPositions(state,3).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+            const index=target.index,lines=["Hi! Want to explore the plaza with me?","The clouds look amazing from here!","Welcome to the hangout!"];
+            chatWithNpc(win,index,lines[index]);
+          }
+          return;
+        }
+        const tile=event.target.closest("[data-toggle]");
+        if(tile){tile.classList.toggle("on");return;}
+        const key=event.target.closest(".calc-key");
+        if(key){calculate(key.dataset.key,key.closest(".window"));return;}
+        const nav=event.target.closest("[data-folder]");
+        if(nav){const win=nav.closest(".window");$(".explorer-path",win).textContent="🖥️   "+nav.dataset.folder;$(".files-title",win).textContent=nav.dataset.folder;win.querySelectorAll(".nav-item").forEach(n=>n.classList.toggle("chosen",n===nav));return;}
+        const setting=event.target.closest("[data-setting]");
+        if(setting){const win=setting.closest(".window");win.querySelectorAll("[data-setting]").forEach(n=>n.classList.toggle("chosen",n===setting));renderSettingsPage(win,setting.dataset.setting);return;}
+        const browserControl=event.target.closest("[data-browser]");
+        if(browserControl) {
+          const win=browserControl.closest(".window"), action=browserControl.dataset.browser;
+          if(action==="back" && win.browserHistoryIndex>0){win.browserHistoryIndex--;navigateBrowser(win,win.browserHistory[win.browserHistoryIndex],false);}
+          if(action==="forward" && win.browserHistoryIndex<win.browserHistory.length-1){win.browserHistoryIndex++;navigateBrowser(win,win.browserHistory[win.browserHistoryIndex],false);}
+          if(action==="reload" && win.browserUrl){$(".browser-frame",win).src=win.browserUrl;window.open(win.browserUrl,"_blank","noopener,noreferrer");$(".browser-message",win).textContent=`Reopened ${win.browserUrl} in a new tab.`;}
+          if(action==="external") {
+            if(!win.browserUrl){$(".address",win).focus();return;}
+            window.open(win.browserUrl,"_blank","noopener,noreferrer");
+            $(".browser-message",win).textContent=`Opening ${win.browserUrl} in a new tab.`;
+          }
+          return;
+        }
+        const settingAction=event.target.closest("[data-setting-action]");
+        if(settingAction) {
+          const win=settingAction.closest(".window");
+          if(settingAction.dataset.openApp){openApp(settingAction.dataset.openApp);return;}
+          $(".setting-feedback",win).textContent=settingAction.dataset.settingAction==="Check for updates"?"You're up to date (simulation).":`${settingAction.dataset.settingAction} is simulated in this demo.`;
+          return;
+        }
+        const themeChoice=event.target.closest("[data-theme-choice]");
+        if(themeChoice) {
+          applyAppearance(themeChoice.dataset.themeChoice);
+          $(".setting-feedback",themeChoice.closest(".window")).textContent=`${themeChoice.dataset.themeChoice[0].toUpperCase()+themeChoice.dataset.themeChoice.slice(1)} mode enabled.`;
+          return;
+        }
+        const alignmentOption=event.target.closest("[data-taskbar-align]");
+        if(alignmentOption) {
+          applyTaskbarAlignment(alignmentOption.dataset.taskbarAlign);
+          $(".setting-feedback",alignmentOption.closest(".window")).textContent=`Taskbar icons aligned ${taskbarAlignment}.`;
+          return;
+        }
+        const wallpaper=event.target.closest("[data-wallpaper]");
+        if(wallpaper) {
+          const backgrounds={
+            bloom:"radial-gradient(ellipse at 68% 48%, rgba(255,255,255,.82) 0 7%, transparent 33%),radial-gradient(ellipse at 72% 54%, rgba(70,151,255,.72) 0 11%, transparent 39%),radial-gradient(ellipse at 53% 52%, rgba(0,83,194,.88) 0 12%, transparent 41%),linear-gradient(132deg,#a9d2fa 0%,#d9eaff 42%,#7cb5f2 100%)",
+            coast:"linear-gradient(170deg,#acdfff 0%,#d4f1ff 45%,#237ea9 46%,#77b6c8 68%,#245677 100%)",
+            dusk:"linear-gradient(155deg,#433878 0%,#a16391 43%,#f1ae83 68%,#453b69 100%)"
+          };
+          desktop.style.background=backgrounds[wallpaper.dataset.wallpaper]||backgrounds.bloom;
+          const win=wallpaper.closest(".window");
+          $(".setting-feedback",win).textContent="Desktop wallpaper updated.";
+          return;
+        }
+        if(event.target.closest("#clearNotifications")) { $(".notice-card",overlay).remove();return; }
+        if(event.target.closest("[data-action='personalize']")) {openApp("settings");const win=openWindows.get("settings");if(win){win.querySelectorAll("[data-setting]").forEach(n=>n.classList.toggle("chosen",n.dataset.setting==="Personalization"));renderSettingsPage(win,"Personalization");}closePanels();return;}
+        if(event.target.closest("[data-action='open-app']")) {const menu=event.target.closest(".context-menu");openApp(menu.dataset.app);return;}
+        if(event.target.closest("[data-action='pin-app']") || event.target.closest("[data-action='unpin-app']")) {
+          const menu=event.target.closest(".context-menu"), id=menu.dataset.app;
+          if(menu.querySelector("[data-action='pin-app']")) pinAppToTaskbar(id);
+          else pinnedAppIds=pinnedAppIds.filter(appId=>appId!==id);
+          closePanels();renderPinnedApps();return;
+        }
+        if(event.target.closest("[data-action='about']")) {openApp("about");return;}
+        if(event.target.closest("[data-action='refresh']")) {closePanels();return;}
+        if(event.target.closest(".window")) {
+          const win=event.target.closest(".window"); win.style.zIndex=++topZ; activeWindow=win;refreshTaskbar();return;
+        }
+        if(!event.target.closest(".panel,.flyout,.notice,.taskbar")) closePanels();
+      });
+
+      document.addEventListener("submit",event=>{
+        if(event.target.matches("[data-account-form]")){
+          event.preventDefault();
+          submitArcadeAccount(event.target);
+          return;
+        }
+        if(event.target.matches(".address-form")) {
+          event.preventDefault();
+          navigateBrowser(event.target.closest(".window"),$(".address",event.target).value);
+        }
+        if(event.target.matches(".web-search")) {
+          event.preventDefault();
+          navigateBrowser(event.target.closest(".window"),$("input",event.target).value);
+        }
+      });
+      document.addEventListener("change",event=>{
+        const control=event.target.closest("[data-setting-control]");
+        if(control) {
+          const win=control.closest(".window");
+          const value=control.type==="checkbox"?(control.checked?"On":"Off"):`${control.value}%`;
+          $(".setting-feedback",win).textContent=`${control.dataset.settingControl}: ${value}. This setting is simulated.`;
+        }
+      });
+      document.addEventListener("keydown",event=>{
+        if(event.key==="Escape"){
+          const accountDialog=event.target.closest(".window")?.querySelector("[data-account-dialog]");
+          if(accountDialog&&!accountDialog.hidden){accountDialog.hidden=true;return;}
+          closePanels();
+        }
+        const win=event.target.closest(".window");
+        if(win?.dataset.app==="roblox"){
+          if(event.target.matches("input,textarea,[contenteditable='true']"))return;
+          const state=win.arcadeState,key=event.key.toLowerCase();
+          if(["arrowleft","a"].includes(key)){event.preventDefault();state.keys.add("left");return;}
+          if(["arrowright","d"].includes(key)){event.preventDefault();state.keys.add("right");return;}
+          if([" ","arrowup","w"].includes(key)){
+            event.preventDefault();
+            if(!event.repeat&&["obby","blaster"].includes(state.mode))state.jumpQueued=true;
+            return;
+          }
+          if(["e","enter"].includes(key)&&!event.repeat&&state.mode==="hangout"){event.preventDefault();performArcadeAction(win);return;}
+          if(key==="f"&&!event.repeat&&state.mode==="blaster"){event.preventDefault();performArcadeAction(win);return;}
+        }
+        if(win && win.dataset.app==="calculator" && /[\d.+\-*/=]|Backspace|Escape/.test(event.key)) {
+          const map={"*":"×","/":"÷","-":"−","=":"=","Enter":"=","Backspace":"⌫","Escape":"C"};
+          const key=map[event.key]||event.key;
+          if(/^\d$/.test(key)||[".","×","÷","−","+","=","⌫","C"].includes(key)){event.preventDefault();calculate(key,win);}
+        }
+      });
+      document.addEventListener("keyup",event=>{
+        const key=event.key.toLowerCase();
+        for(const win of openWindows.values()){
+          if(win.dataset.app!=="roblox"||!win.arcadeState)continue;
+          if(["arrowleft","a"].includes(key))win.arcadeState.keys.delete("left");
+          if(["arrowright","d"].includes(key))win.arcadeState.keys.delete("right");
+        }
+      });
+      window.addEventListener("blur",()=>{
+        for(const win of openWindows.values())if(win.arcadeState)win.arcadeState.keys.clear();
+      });
+      document.addEventListener("contextmenu",event=>{
+        const desktopIcon=event.target.closest(".desktop-icon");
+        const taskbarIcon=event.target.closest(".task-btn[data-launch]");
+        const startIcon=event.target.closest(".app-shortcut");
+        if(desktopIcon || taskbarIcon || startIcon) {
+          event.preventDefault();
+          showIconContextMenu(desktopIcon?.dataset.app || taskbarIcon?.dataset.launch || startIcon?.dataset.launch,event.clientX,event.clientY);
+          return;
+        }
+        const gameMode=event.target.closest("[data-game-mode]");
+        if(gameMode){setArcadeMode(gameMode.closest(".window"),gameMode.dataset.gameMode);return;}
+        const gameReset=event.target.closest("[data-game-reset]");
+        if(gameReset){resetArcade(gameReset.closest(".window"));return;}
+        const gameInput=event.target.closest("[data-game-input]");
+        if(gameInput){
+          const win=gameInput.closest(".window"),input=gameInput.dataset.gameInput;
+          if(input==="jump")win.arcadeState.jumpQueued=true;
+          if(input==="action")performArcadeAction(win);
+          return;
+        }
+        const hangoutButton=event.target.closest("[data-hangout-say]");
+        if(hangoutButton){chatWithNpc(hangoutButton.closest(".window"),Number(hangoutButton.dataset.hangoutNpc),hangoutButton.dataset.hangoutSay);return;}
+        const gameCanvas=event.target.closest(".game-canvas");
+        if(gameCanvas){
+          const win=gameCanvas.closest(".window"),state=win.arcadeState,rect=gameCanvas.getBoundingClientRect();
+          const x=(event.clientX-rect.left)*gameCanvas.width/rect.width,y=(event.clientY-rect.top)*gameCanvas.height/rect.height;
+          if(state.mode==="blaster"){
+            const target=arcadeNpcPositions(state,4).find(npc=>Math.abs(npc.x-x)<35&&y>npc.y-83&&y<npc.y+5);
+            if(target)tagArcadeNpc(win,target.index);else arcadeStatus(win,"Aim at one of the friendly NPCs and tap to tag them.");
+          } else if(state.mode==="hangout"){
+            const target=arcadeNpcPositions(state,3).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+            const index=target.index,lines=["Hi! Want to explore the plaza with me?","The clouds look amazing from here!","Welcome to the hangout!"];
+            chatWithNpc(win,index,lines[index]);
+          }
+          return;
+        }
+        if(event.target.closest(".desktop") && !event.target.closest(".window,.taskbar,.context-menu,.panel,.flyout,.notice")){event.preventDefault();showContextMenu(event.clientX,event.clientY);}
+      });
+      document.addEventListener("dragstart",event=>{
+        const taskbarIcon=event.target.closest(".task-btn[data-launch]");
+        if(!taskbarIcon)return;
+        draggedIcon={id:taskbarIcon.dataset.launch};
+        taskbarIcon.classList.add("dragging");
+        event.dataTransfer.effectAllowed="move";
+        event.dataTransfer.setData("text/plain",draggedIcon.id);
+      });
+      document.addEventListener("dragover",event=>{
+        if(!draggedIcon)return;
+        const target=event.target.closest(".task-btn[data-launch]");
+        if(target) {
+          event.preventDefault();
+          if(target.dataset.launch!==draggedIcon.id) target.classList.add("drag-target");
+        }
+      });
+      document.addEventListener("dragleave",event=>{
+        const target=event.target.closest(".task-btn[data-launch]");
+        if(target && !target.contains(event.relatedTarget))target.classList.remove("drag-target");
+      });
+      document.addEventListener("drop",event=>{
+        if(!draggedIcon)return;
+        const target=event.target.closest(".task-btn[data-launch]");
+        if(!target)return;
+        event.preventDefault();
+        reorderPinnedApps(draggedIcon.id,target.dataset.launch);
+        document.querySelectorAll(".dragging,.drag-target").forEach(icon=>icon.classList.remove("dragging","drag-target"));
+        draggedIcon=null;
+      });
+      document.addEventListener("dragend",()=>{
+        document.querySelectorAll(".dragging,.drag-target").forEach(icon=>icon.classList.remove("dragging","drag-target"));
+        draggedIcon=null;
+      });
+      document.addEventListener("dblclick",event=>{
+        const icon=event.target.closest(".desktop-icon");
+        if(icon&&Date.now()>=suppressDesktopOpenUntil)openApp(icon.dataset.app);
+      });
+      document.addEventListener("pointerdown",event=>{
+        const desktopIcon=event.target.closest(".desktop-icon");
+        if(desktopIcon&&event.button===0){
+          const iconRect=desktopIcon.getBoundingClientRect();
+          draggingDesktopIcon={
+            element:desktopIcon,id:desktopIcon.dataset.app,pointerId:event.pointerId,
+            startX:event.clientX,startY:event.clientY,left:iconRect.left-desktop.getBoundingClientRect().left,
+            top:iconRect.top-desktop.getBoundingClientRect().top,moved:false
+          };
+          desktopIcon.setPointerCapture(event.pointerId);
+          return;
+        }
+        const gameInput=event.target.closest("[data-game-input]");
+        if(gameInput){
+          const input=gameInput.dataset.gameInput,state=gameInput.closest(".window").arcadeState;
+          if(input==="left"||input==="right"){state.keys.add(input);event.preventDefault();}
+          if(input==="jump"){state.jumpQueued=true;event.preventDefault();}
+          return;
+        }
+        const bar=event.target.closest(".titlebar");
+        if(!bar || event.target.closest(".window-controls")) return;
+        const win=bar.closest(".window");
+        if(win.classList.contains("maximized")) return;
+        const startX=event.clientX,startY=event.clientY,rect=win.getBoundingClientRect();
+        const move=e=>{win.style.left=`${rect.left+e.clientX-startX}px`;win.style.top=`${rect.top+e.clientY-startY}px`;win.style.transform="none";};
+        const stop=()=>{document.removeEventListener("pointermove",move);document.removeEventListener("pointerup",stop);};
+        document.addEventListener("pointermove",move);document.addEventListener("pointerup",stop);
+      });
+      document.addEventListener("pointermove",event=>{
+        const drag=draggingDesktopIcon;
+        if(!drag||drag.pointerId!==event.pointerId)return;
+        const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+        if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+        drag.moved=true;drag.element.classList.add("dragging");
+        const bounds=desktop.getBoundingClientRect();
+        const maxLeft=Math.max(0,bounds.width-drag.element.offsetWidth);
+        const maxTop=Math.max(0,bounds.height-48-drag.element.offsetHeight);
+        const left=Math.max(0,Math.min(maxLeft,drag.left+dx));
+        const top=Math.max(0,Math.min(maxTop,drag.top+dy));
+        drag.element.style.left=`${left}px`;drag.element.style.top=`${top}px`;
+        event.preventDefault();
+      });
+      document.addEventListener("pointerup",event=>{
+        if(draggingDesktopIcon&&draggingDesktopIcon.pointerId===event.pointerId){
+          const drag=draggingDesktopIcon;
+          if(drag.moved){
+            const bounds=desktop.getBoundingClientRect();
+            if(event.clientY>=bounds.bottom-48)pinAppToTaskbar(drag.id);
+            desktopIconPositions[drag.id]={x:parseFloat(drag.element.style.left)||0,y:parseFloat(drag.element.style.top)||0};
+            suppressDesktopOpenUntil=Date.now()+450;
+          }
+          drag.element.classList.remove("dragging");
+          draggingDesktopIcon=null;
+        }
+        for(const win of openWindows.values()){
+          if(win.arcadeState){win.arcadeState.keys.delete("left");win.arcadeState.keys.delete("right");}
+        }
+      });
+      document.addEventListener("pointercancel",event=>{
+        if(draggingDesktopIcon&&draggingDesktopIcon.pointerId===event.pointerId){
+          const drag=draggingDesktopIcon;
+          if(drag.moved)desktopIconPositions[drag.id]={x:parseFloat(drag.element.style.left)||0,y:parseFloat(drag.element.style.top)||0};
+          drag.element.classList.remove("dragging");
+          draggingDesktopIcon=null;
+        }
+        for(const win of openWindows.values()){
+          if(win.arcadeState){win.arcadeState.keys.delete("left");win.arcadeState.keys.delete("right");}
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
